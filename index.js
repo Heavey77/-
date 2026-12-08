@@ -331,7 +331,7 @@ function escapeHtml(str) {
 }
 
 const SAFE_DATA_IMG_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
-const SAFE_HTTPS_URL_RE = /^(https:\/\/|\/?user\/images\/)[^\s"'<>]+$/i;
+const SAFE_HTTPS_URL_RE = /^(https?:\/\/|tauri:\/\/|asset:\/\/|\/?user\/images\/|\/?assets\/)[^"'<>]+$/i;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function sanitizeImageSrc(url) {
@@ -540,10 +540,29 @@ function removeSkeletonInMessage(mesId) {
     document.querySelector(`.mes[mesid="${mesId}"] .gal-skeleton-card`)?.remove();
 }
 
+function getStoryParagraphNodes(mesText) {
+    if (!mesText) return [];
+    const isIgnored = (el) => Boolean(el.closest('.gal-illust-card, .gal-skeleton-card, details, style, script, table, .custom-status, .status-bar'));
+    const pNodes = Array.from(mesText.querySelectorAll('p')).filter(p => !isIgnored(p) && (p.innerText || '').trim().length >= 4);
+    if (pNodes.length >= 2) return pNodes;
+
+    // Fallback for regex/HTML cards that use <div>/<blockquote>/<li> blocks instead of <p>
+    const blockNodes = Array.from(mesText.querySelectorAll('p, div, blockquote, li')).filter((el) => {
+        if (isIgnored(el)) return false;
+        const txt = (el.innerText || '').trim();
+        if (txt.length < 8) return false;
+        // Prefer leaf-ish paragraph containers (no nested p/div/blockquote with substantial text)
+        const hasChildBlock = Array.from(el.children).some(ch => ['P', 'DIV', 'BLOCKQUOTE', 'LI', 'SECTION', 'ARTICLE'].includes(ch.tagName) && (ch.innerText || '').trim().length >= 8);
+        return !hasChildBlock;
+    });
+    if (blockNodes.length > 0) return blockNodes;
+    return pNodes;
+}
+
 function findBestParagraphIndex(mesEl, { anchorQuote = '', sceneSummary = '', matchedChars = [] } = {}) {
     const mesText = mesEl?.querySelector?.('.mes_text');
     if (!mesText) return -1;
-    const pNodes = Array.from(mesText.querySelectorAll('p')).filter(p => (p.innerText || '').trim().length > 0);
+    const pNodes = getStoryParagraphNodes(mesText);
     if (pNodes.length === 0) return -1;
     if (pNodes.length === 1) return 0;
 
@@ -645,7 +664,7 @@ function renderIllustrationInMessage(mesId) {
     });
     card.querySelector('.gi-btn-pos')?.addEventListener('click', async () => {
         const mesTextEl = mesEl.querySelector('.mes_text');
-        const pNodes = mesTextEl ? Array.from(mesTextEl.querySelectorAll('p')).filter(p => (p.innerText || '').trim().length > 0) : [];
+        const pNodes = getStoryParagraphNodes(mesTextEl);
         const curPos = bundle.insertPosition || (Number.isInteger(bundle.insertAfterParagraph) && bundle.insertAfterParagraph >= 0 ? `p:${bundle.insertAfterParagraph}` : 'bottom');
         const optionsHtml = [
             `<option value="top" ${curPos === 'top' ? 'selected' : ''}>⬆️ 楼层顶部</option>`,
@@ -688,13 +707,15 @@ function renderIllustrationInMessage(mesId) {
 
     // Targeted insertion: top / specific paragraph in story / bottom
     const posMode = bundle.insertPosition || (Number.isInteger(bundle.insertAfterParagraph) && bundle.insertAfterParagraph >= 0 ? `p:${bundle.insertAfterParagraph}` : (getSettings().insertMode === 'top' ? 'top' : 'bottom'));
-    const pNodes = Array.from(mesText.querySelectorAll('p')).filter(p => (p.innerText || '').trim().length > 0);
+    const pNodes = getStoryParagraphNodes(mesText);
     if (posMode === 'top') {
         mesText.insertAdjacentElement('beforebegin', card);
     } else if (posMode.startsWith('p:')) {
         const pIdx = Number(posMode.slice(2));
         if (Number.isInteger(pIdx) && pIdx >= 0 && pNodes[pIdx]) {
             pNodes[pIdx].insertAdjacentElement('afterend', card);
+        } else if (pNodes.length > 0) {
+            pNodes[pNodes.length - 1].insertAdjacentElement('afterend', card);
         } else {
             mesText.insertAdjacentElement('afterend', card);
         }
@@ -703,7 +724,7 @@ function renderIllustrationInMessage(mesId) {
     }
 }
 
-export async function scanAndGenerateNewCharacters(mesId) {
+export async function scanAndGenerateNewCharacters(mesId, { silent = false } = {}) {
     const ctx = getCtx();
     const settings = getSettings();
     const chat = ctx.chat || [];
@@ -719,14 +740,14 @@ export async function scanAndGenerateNewCharacters(mesId) {
         (c.aliases || []).forEach(a => existingNames.push(a));
     });
 
-    notify('正在扫描正文识别新出场角色...', 'info');
+    if (!silent) notify('正在扫描正文识别新出场角色...', 'info');
     const newChars = await detectNewCharactersFromStory(ctx, settings, {
         storyText: recentText,
         tableText: galState.presentCharactersText,
         existingNames,
     });
 
-    if (!newChars.length) { notify('未检测到尚未建档的新出场角色', 'info'); return []; }
+    if (!newChars.length) { if (!silent) notify('未检测到尚未建档的新出场角色', 'info'); return []; }
 
     const created = [];
     for (const nc of newChars.slice(0, 2)) {
@@ -734,7 +755,7 @@ export async function scanAndGenerateNewCharacters(mesId) {
             const portraitSettings = buildPortraitSettings(settings);
             const portraitTpl = settings.portraitTemplate || 'portrait';
             const res = await taskQueue.enqueue(`新角色立绘:${nc.name}`, async (signal) => {
-                notify(`发现新角色「${nc.name}」，正在使用独立立绘模型 (${portraitSettings.provider}) 生成规范白底立绘...`, 'info');
+                if (!silent) notify(`发现新角色「${nc.name}」，正在使用独立立绘模型 (${portraitSettings.provider}) 生成规范白底立绘...`, 'info');
                 return generateCharacterSheet({ settings: portraitSettings, charName: nc.name, dnaTags: nc.dnaTags, templateKey: portraitTpl, signal });
             });
             const savedChar = await saveCharacter({
@@ -783,7 +804,7 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
     if (btnEl) btnEl.classList.add('loading');
 
     try {
-        notify('正在读取上下文、GaL 表格与独立衣橱...', 'info');
+        if (!options.silent) notify('正在读取上下文、GaL 表格与独立衣橱...', 'info');
 
         const turns = Math.max(1, Number(settings.contextTurns) || 6);
         const startIdx = Math.max(0, targetId - turns);
@@ -900,7 +921,7 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
 
         showSkeletonInMessage(targetId, `正在使用 ${settings.provider.toUpperCase()} 绘制插画...`);
         const result = await taskQueue.enqueue(`楼层 #${targetId} 插画`, async (signal) => {
-            notify(`正在调用 ${settings.provider.toUpperCase()} 绘制插画...`, 'info');
+            if (!options.silent) notify(`正在调用 ${settings.provider.toUpperCase()} 绘制插画...`, 'info');
             return generateImageByProvider({ settings, scenePrompt, matchedChars, signal, fixedSeed: options.fixedSeed });
         });
         const finalImgSrc = settings.diskUpload ? await persistImageToSillyTavern(result.imageDataUrl, { charName: getCurrentCharCardName(), prefix: `floor_${targetId}` }) : result.imageDataUrl;
@@ -952,6 +973,14 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
         targetMsg.extra.gal_illust = prevBundle;
         await ctx.saveChat();
         renderIllustrationInMessage(targetId);
+        setTimeout(() => {
+            const mEl = document.querySelector(`.mes[mesid="${targetId}"]`);
+            if (mEl && !mEl.querySelector('.gal-illust-card')) renderIllustrationInMessage(targetId);
+        }, 600);
+        setTimeout(() => {
+            const mEl = document.querySelector(`.mes[mesid="${targetId}"]`);
+            if (mEl && !mEl.querySelector('.gal-illust-card')) renderIllustrationInMessage(targetId);
+        }, 1800);
 
         await addGalleryItem({
             type: 'scene',
@@ -972,7 +1001,7 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
             },
         });
         await renderGalleryList();
-        notify('插画生成完成并已归档至历史图库！', 'success');
+        if (!options.silent) notify('插画生成完成并已归档至历史图库！', 'success');
     } catch (err) {
         console.error('[GalIllust] Generation error:', err);
         notify(err.message || '生图过程出错', 'error');
@@ -1062,7 +1091,7 @@ function decorateAllMessages() {
     document.querySelectorAll('.mes').forEach(mesEl => {
         const mesId = Number(mesEl.getAttribute('mesid'));
         if (!Number.isInteger(mesId) || !chat[mesId]) return;
-        if (chat[mesId]?.extra?.gal_illust?.imageDataUrl) renderIllustrationInMessage(mesId);
+        if (normalizeFloorIllust(chat[mesId]?.extra?.gal_illust) && !mesEl.querySelector('.gal-illust-card')) renderIllustrationInMessage(mesId);
         if (!settings.enabled) return;
 
         const btnBar = mesEl.querySelector('.mes_buttons .extraMesButtons') || mesEl.querySelector('.mes_buttons');
@@ -2196,20 +2225,46 @@ jQuery(async () => {
         const ctx = getCtx();
         const { eventSource, event_types } = ctx;
         if (eventSource && event_types) {
-            eventSource.on(event_types.CHAT_CHANGED, () => { setTimeout(decorateAllMessages, 300); renderGalleryList(); });
-            eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (mesId) => {
-                setTimeout(() => decorateAllMessages(), 120);
-                const cur = getSettings();
-                if (!cur.enabled || !Number.isInteger(mesId)) return;
-                const delayMs = Math.max(0, Number(cur.autoDelaySec) || 0) * 1000;
-                if (cur.autoNewCharPortrait || cur.autoGenerate) {
-                    setTimeout(async () => {
-                        if (cur.autoNewCharPortrait) await scanAndGenerateNewCharacters(mesId);
-                        if (cur.autoGenerate) await illustrateMessage(mesId);
-                    }, delayMs);
-                }
+            const autoTriggeredKeys = new Set();
+            eventSource.on(event_types.CHAT_CHANGED, () => {
+                autoTriggeredKeys.clear();
+                setTimeout(decorateAllMessages, 300);
+                renderGalleryList();
             });
+            // CHARACTER_MESSAGE_RENDERED fires on every historical message load/scroll/edit: ONLY restore UI & existing cards, NEVER auto-generate
+            eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => {
+                setTimeout(() => decorateAllMessages(), 120);
+            });
+            // MESSAGE_RECEIVED fires ONLY when the AI finishes generating a brand-new reply
+            const onNewAiReply = (receivedMesId) => {
+                const cur = getSettings();
+                if (!cur.enabled || (!cur.autoGenerate && !cur.autoNewCharPortrait)) return;
+                const delayMs = Math.max(300, (Number(cur.autoDelaySec) || 0) * 1000);
+                setTimeout(async () => {
+                    const liveCtx = getCtx();
+                    const chat = liveCtx.chat || [];
+                    if (chat.length === 0) return;
+                    const targetId = (Number.isInteger(receivedMesId) && receivedMesId >= 0 && receivedMesId < chat.length)
+                        ? receivedMesId
+                        : chat.length - 1;
+                    // Strictly only auto-generate for the newest AI message, never historical messages
+                    if (targetId !== chat.length - 1) return;
+                    const msg = chat[targetId];
+                    if (!msg || msg.is_user || msg.is_system || !String(msg.mes || '').trim()) return;
+                    if (normalizeFloorIllust(msg.extra?.gal_illust)) return;
+                    const dedupKey = `${liveCtx.chatId || ''}_${targetId}_${msg.send_date || ''}_${String(msg.mes).length}`;
+                    if (autoTriggeredKeys.has(dedupKey)) return;
+                    autoTriggeredKeys.add(dedupKey);
+                    if (cur.autoNewCharPortrait) await scanAndGenerateNewCharacters(targetId, { silent: true });
+                    if (cur.autoGenerate) await illustrateMessage(targetId, '', { silent: true });
+                }, delayMs);
+            };
+            if (event_types.MESSAGE_RECEIVED) {
+                eventSource.on(event_types.MESSAGE_RECEIVED, onNewAiReply);
+            }
             eventSource.on(event_types.USER_MESSAGE_RENDERED, () => setTimeout(decorateAllMessages, 120));
+            if (event_types.MESSAGE_UPDATED) eventSource.on(event_types.MESSAGE_UPDATED, () => setTimeout(decorateAllMessages, 150));
+            if (event_types.MESSAGE_SWIPED) eventSource.on(event_types.MESSAGE_SWIPED, () => setTimeout(decorateAllMessages, 150));
         }
 
         registerWandMenu();
