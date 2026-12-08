@@ -1,0 +1,13 @@
+{
+    "display_name": "GalIllust 情景插画师",
+    "loading_order": 20,
+    "requires": [],
+    "optional": [],
+    "dependencies": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Custom Extension",
+    "version": "1.7.0",
+    "minimum_client_version": "1.12.0",
+    "auto_update": false
+}
