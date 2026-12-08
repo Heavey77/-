@@ -35,6 +35,7 @@ import {
 import { extractGalSceneState } from './lib/tableBridge.js';
 import {
     DEFAULT_PRESET_ENTRIES,
+    DIRECTOR_MODE_RULES,
     synthesizeScenePrompt,
     detectNewCharactersFromStory,
 } from './lib/promptEngine.js';
@@ -72,6 +73,7 @@ const DEFAULT_SETTINGS = {
     frameTheme: 'frame-parchment',
     previewBeforeGen: false,
     insertMode: 'smart_paragraph',
+    directorMode: 'normal',
     settingsVersion: 2,
     galleryAutoCleanDays: 0,
     provider: 'novelai',
@@ -793,12 +795,24 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
         if (galState.protagonist?.name) presentNames.push(galState.protagonist.name);
 
         const [allChars, allOutfits] = await Promise.all([getAllCharacters(), getAllOutfits()]);
+        const directorMode = settings.directorMode || 'normal';
+        const userName = (galState.protagonist?.name || ctx?.name1 || '').trim();
         let matchedChars = await matchCharactersForScene({
-            presentNames,
-            storyText: `${currentText}\n${contextText}`,
+            presentNames: directorMode === 'solo_user' && userName ? [userName] : presentNames,
+            storyText: directorMode === 'solo_user' ? userName : `${currentText}\n${contextText}`,
             pinnedIds: pinnedCharIds,
-            maxRefs: 2,
+            maxRefs: directorMode === 'solo_user' ? 1 : 2,
         });
+        if ((directorMode === 'focus_user' || directorMode === 'solo_user') && userName) {
+            const uIdx = matchedChars.findIndex(c => c.name && (c.name.includes(userName) || userName.includes(c.name) || (c.aliases || []).some(a => a === userName)));
+            if (uIdx > 0) {
+                const [uChar] = matchedChars.splice(uIdx, 1);
+                matchedChars.unshift(uChar);
+            }
+            if (directorMode === 'solo_user' && matchedChars.length > 1) {
+                matchedChars = matchedChars.slice(0, 1);
+            }
+        }
 
         const charDnaText = matchedChars.length
             ? matchedChars.map(c => `- ${c.name}: ${c.dnaTags || '（以参考图为准）'}`).join('\n')
@@ -822,9 +836,13 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
                 '在场角色': galState.presentCharactersText,
                 '角色人设': charDnaText,
                 '可用衣橱清单': formatWardrobeCatalog(allOutfits),
+                '导演模式': (DIRECTOR_MODE_RULES[directorMode] || DIRECTOR_MODE_RULES.normal).replace(/\{\{user\}\}/g, userName || '主角'),
                 '目标后端': providerLabelMap[settings.provider] || settings.provider,
                 '自定义画风': settings.positivePrefix,
-                '用户补充': extraInstruction,
+                '用户补充': [
+                    extraInstruction,
+                    directorMode !== 'normal' ? (DIRECTOR_MODE_RULES[directorMode] || '').replace(/\{\{user\}\}/g, userName || '主角') : '',
+                ].filter(Boolean).join('\n'),
             },
         );
 
@@ -1441,6 +1459,7 @@ function bindSettingsUI() {
     bindVal('gi_portrait_neg', 'portraitNegativePrompt');
     bindCheck('gi_preview_before_gen', 'previewBeforeGen');
     bindVal('gi_insert_mode', 'insertMode');
+    bindVal('gi_director_mode', 'directorMode');
     bindCheck('gi_table_bridge', 'enableTableBridge');
     bindCheck('gi_oai_edits', 'openaiImgUseEdits');
 
