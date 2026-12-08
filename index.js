@@ -56,7 +56,7 @@ const GALLERY_PAGE_SIZE = 8;
 const DEFAULT_SETTINGS = {
     enabled: true,
     fabEnabled: false,
-    autoGenerate: false,
+    autoGenerate: true,
     autoNewCharPortrait: false,
     autoDelaySec: 1,
     maxConcurrency: 1,
@@ -65,7 +65,9 @@ const DEFAULT_SETTINGS = {
     uiTheme: 'theme-parchment',
     customGold: '#a97c3a',
     frameTheme: 'frame-parchment',
-    previewBeforeGen: true,
+    previewBeforeGen: false,
+    insertMode: 'smart_paragraph',
+    settingsVersion: 2,
     galleryAutoCleanDays: 0,
     provider: 'novelai',
     naiApiKey: '',
@@ -205,6 +207,13 @@ function getSettings() {
     }
     if (!s.artistPresets[s.activeArtistName]) {
         s.activeArtistName = Object.keys(s.artistPresets)[0];
+    }
+    if ((Number(s.settingsVersion) || 1) < 2) {
+        s.autoGenerate = true;
+        s.previewBeforeGen = false;
+        if (!s.insertMode) s.insertMode = 'smart_paragraph';
+        s.settingsVersion = 2;
+        try { ctx.saveSettingsDebounced?.(); } catch (_) {}
     }
     return s;
 }
@@ -503,6 +512,55 @@ function removeSkeletonInMessage(mesId) {
     document.querySelector(`.mes[mesid="${mesId}"] .gal-skeleton-card`)?.remove();
 }
 
+function findBestParagraphIndex(mesEl, { anchorQuote = '', sceneSummary = '', matchedChars = [] } = {}) {
+    const mesText = mesEl?.querySelector?.('.mes_text');
+    if (!mesText) return -1;
+    const pNodes = Array.from(mesText.querySelectorAll('p')).filter(p => (p.innerText || '').trim().length > 0);
+    if (pNodes.length === 0) return -1;
+    if (pNodes.length === 1) return 0;
+
+    const clean = (t) => String(t || '').replace(/[\s\p{P}“”‘’「」『』（）()【】\[\]《》<>—…·，。！？；：、,.!?;:'"-]+/gu, '').toLowerCase();
+    const pTexts = pNodes.map(p => (p.innerText || '').trim());
+    const pClean = pTexts.map(clean);
+
+    // 1. Exact or substring match from LLM anchor_quote
+    const qClean = clean(anchorQuote);
+    if (qClean.length >= 4) {
+        const exactIdx = pClean.findIndex(t => t.includes(qClean));
+        if (exactIdx >= 0) return exactIdx;
+        let bestIdx = -1;
+        let bestScore = 0;
+        const gramSize = Math.min(4, qClean.length);
+        const grams = new Set();
+        for (let i = 0; i <= qClean.length - gramSize; i++) grams.add(qClean.slice(i, i + gramSize));
+        pClean.forEach((t, idx) => {
+            let hits = 0;
+            grams.forEach(g => { if (t.includes(g)) hits++; });
+            const score = hits / Math.max(1, grams.size);
+            if (score > bestScore) { bestScore = score; bestIdx = idx; }
+        });
+        if (bestIdx >= 0 && bestScore >= 0.25) return bestIdx;
+    }
+
+    // 2. Fallback: score paragraphs by scene_summary + matched character names
+    const summaryClean = clean(sceneSummary);
+    const charNames = matchedChars.map(c => clean(c.name)).filter(Boolean);
+    let bestIdx = -1;
+    let bestScore = 0;
+    const summaryGrams = new Set();
+    for (let i = 0; i <= summaryClean.length - 2; i++) summaryGrams.add(summaryClean.slice(i, i + 2));
+
+    pClean.forEach((t, idx) => {
+        let score = 0;
+        charNames.forEach(cn => { if (cn.length >= 2 && t.includes(cn)) score += 3; });
+        summaryGrams.forEach(g => { if (t.includes(g)) score += 1; });
+        if (score > bestScore) { bestScore = score; bestIdx = idx; }
+    });
+    if (bestIdx >= 0 && bestScore > 0) return bestIdx;
+
+    return Math.min(pNodes.length - 1, Math.max(0, Math.floor(pNodes.length * 0.6)));
+}
+
 function renderIllustrationInMessage(mesId) {
     const ctx = getCtx();
     const msg = ctx.chat?.[mesId];
@@ -533,6 +591,7 @@ function renderIllustrationInMessage(mesId) {
             </span>
             <div class="gal-illust-card-btns">
                 ${swipeHtml}
+                <button type="button" class="gi-btn-pos" title="切换插画在文中的段落位置">📍位置</button>
                 <button type="button" class="gi-btn-seed" title="锁定 Seed 改词微调">🔒微调</button>
                 <button type="button" class="gi-btn-regen" title="新随机种子重绘">重绘</button>
                 <button type="button" class="gi-btn-dl" title="保存图片">保存</button>
@@ -556,6 +615,31 @@ function renderIllustrationInMessage(mesId) {
         await ctx.saveChat();
         renderIllustrationInMessage(mesId);
     });
+    card.querySelector('.gi-btn-pos')?.addEventListener('click', async () => {
+        const mesTextEl = mesEl.querySelector('.mes_text');
+        const pNodes = mesTextEl ? Array.from(mesTextEl.querySelectorAll('p')).filter(p => (p.innerText || '').trim().length > 0) : [];
+        const curPos = bundle.insertPosition || (Number.isInteger(bundle.insertAfterParagraph) && bundle.insertAfterParagraph >= 0 ? `p:${bundle.insertAfterParagraph}` : 'bottom');
+        const optionsHtml = [
+            `<option value="top" ${curPos === 'top' ? 'selected' : ''}>⬆️ 楼层顶部</option>`,
+            ...pNodes.map((p, i) => {
+                const txt = (p.innerText || '').trim();
+                const preview = txt.length > 28 ? `${txt.slice(0, 28)}...` : txt;
+                return `<option value="p:${i}" ${curPos === `p:${i}` ? 'selected' : ''}>插入第 ${i + 1} 段后：${escapeHtml(preview)}</option>`;
+            }),
+            `<option value="bottom" ${curPos === 'bottom' ? 'selected' : ''}>⬇️ 楼层底部</option>`,
+        ].join('');
+        const pop = document.createElement('div');
+        pop.style.cssText = 'text-align:left;padding:6px 0;';
+        pop.innerHTML = `<label style="display:block;margin-bottom:6px;font-weight:600;">选择插画嵌入位置：</label><select id="gi_move_pos_sel" class="text_pole" style="width:100%;">${optionsHtml}</select>`;
+        const ok = ctx.callGenericPopup ? await ctx.callGenericPopup(pop, ctx.POPUP_TYPE?.CONFIRM ?? 2, '调整插画位置', { okButton: '应用位置', cancelButton: '取消' }) : false;
+        if (!ok) return;
+        const chosen = pop.querySelector('#gi_move_pos_sel')?.value || 'bottom';
+        bundle.insertPosition = chosen;
+        bundle.insertAfterParagraph = chosen.startsWith('p:') ? Number(chosen.slice(2)) : -1;
+        msg.extra.gal_illust = bundle;
+        await ctx.saveChat();
+        renderIllustrationInMessage(mesId);
+    });
     card.querySelector('.gi-btn-seed').addEventListener('click', () => {
         illustrateMessage(mesId, '', { fixedSeed: illust.seed, overridePrompt: illust.usedPrompt });
     });
@@ -574,11 +658,18 @@ function renderIllustrationInMessage(mesId) {
     const mesText = mesEl.querySelector('.mes_text');
     if (!mesText) return;
 
-    // Paragraph-targeted insertion ("指定段落插图")
-    const pIdx = Number(bundle.insertAfterParagraph ?? illust.insertAfterParagraph);
-    const pNodes = mesText.querySelectorAll('p');
-    if (Number.isInteger(pIdx) && pIdx >= 0 && pNodes[pIdx]) {
-        pNodes[pIdx].insertAdjacentElement('afterend', card);
+    // Targeted insertion: top / specific paragraph in story / bottom
+    const posMode = bundle.insertPosition || (Number.isInteger(bundle.insertAfterParagraph) && bundle.insertAfterParagraph >= 0 ? `p:${bundle.insertAfterParagraph}` : (getSettings().insertMode === 'top' ? 'top' : 'bottom'));
+    const pNodes = Array.from(mesText.querySelectorAll('p')).filter(p => (p.innerText || '').trim().length > 0);
+    if (posMode === 'top') {
+        mesText.insertAdjacentElement('beforebegin', card);
+    } else if (posMode.startsWith('p:')) {
+        const pIdx = Number(posMode.slice(2));
+        if (Number.isInteger(pIdx) && pIdx >= 0 && pNodes[pIdx]) {
+            pNodes[pIdx].insertAdjacentElement('afterend', card);
+        } else {
+            mesText.insertAdjacentElement('afterend', card);
+        }
     } else {
         mesText.insertAdjacentElement('afterend', card);
     }
@@ -781,7 +872,37 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
         };
         prevBundle.versions.push(newVer);
         prevBundle.activeIndex = prevBundle.versions.length - 1;
-        prevBundle.insertAfterParagraph = Number.isInteger(options.insertAfterParagraph) ? options.insertAfterParagraph : (Number.isInteger(scenePrompt.insertAfterParagraph) ? scenePrompt.insertAfterParagraph : prevBundle.insertAfterParagraph);
+        let resolvedPos = prevBundle.insertPosition || '';
+        let resolvedPIdx = -1;
+        if (Number.isInteger(options.insertAfterParagraph) && options.insertAfterParagraph >= 0) {
+            resolvedPIdx = options.insertAfterParagraph;
+            resolvedPos = `p:${resolvedPIdx}`;
+        } else if (Number.isInteger(scenePrompt.insertAfterParagraph) && scenePrompt.insertAfterParagraph >= 0) {
+            resolvedPIdx = scenePrompt.insertAfterParagraph;
+            resolvedPos = `p:${resolvedPIdx}`;
+        } else {
+            const mode = settings.insertMode || 'smart_paragraph';
+            if (mode === 'top') {
+                resolvedPos = 'top';
+            } else if (mode === 'bottom') {
+                resolvedPos = 'bottom';
+            } else {
+                const mesDom = document.querySelector(`.mes[mesid="${targetId}"]`);
+                const autoIdx = findBestParagraphIndex(mesDom, {
+                    anchorQuote: scenePrompt.anchor_quote || '',
+                    sceneSummary: scenePrompt.scene_summary || '',
+                    matchedChars,
+                });
+                if (autoIdx >= 0) {
+                    resolvedPIdx = autoIdx;
+                    resolvedPos = `p:${autoIdx}`;
+                } else {
+                    resolvedPos = 'bottom';
+                }
+            }
+        }
+        prevBundle.insertPosition = resolvedPos;
+        prevBundle.insertAfterParagraph = resolvedPIdx;
         targetMsg.extra.gal_illust = prevBundle;
         await ctx.saveChat();
         renderIllustrationInMessage(targetId);
@@ -1285,6 +1406,7 @@ function bindSettingsUI() {
     bindCheck('gi_auto_gen', 'autoGenerate');
     bindCheck('gi_auto_new_char', 'autoNewCharPortrait');
     bindCheck('gi_preview_before_gen', 'previewBeforeGen');
+    bindVal('gi_insert_mode', 'insertMode');
     bindCheck('gi_table_bridge', 'enableTableBridge');
     bindCheck('gi_oai_edits', 'openaiImgUseEdits');
 

@@ -28,9 +28,17 @@
                 <div class="gal-row">
                     <label class="checkbox_label"><input type="checkbox" id="gi_enabled" /><span>启用插件与楼层插画按钮</span></label>
                     <label class="checkbox_label"><input type="checkbox" id="gi_fab_enabled" /><span>显示可拖动悬浮球（默认关闭，推荐在 🪄 魔法棒菜单中打开）</span></label>
-                    <label class="checkbox_label"><input type="checkbox" id="gi_auto_gen" /><span>每轮 AI 回复后自动生成剧情插画</span></label>
+                    <label class="checkbox_label"><input type="checkbox" id="gi_auto_gen" checked /><span>每轮 AI 回复后自动生成剧情插画（默认开启，无需确认）</span></label>
                     <label class="checkbox_label"><input type="checkbox" id="gi_auto_new_char" /><span>发现正文新出场角色时自动生成立绘并建档</span></label>
-                    <label class="checkbox_label"><input type="checkbox" id="gi_preview_before_gen" /><span>生图前弹窗预览（含参考图统计、V4.5提示与段落位置）</span></label>
+                    <label class="checkbox_label"><input type="checkbox" id="gi_preview_before_gen" /><span>生图前弹窗预览确认（默认关闭，开启后需手动同意）</span></label>
+                    <div class="gal-field" style="margin-top:4px;">
+                        <label for="gi_insert_mode">📍 插画插入位置</label>
+                        <select id="gi_insert_mode" class="text_pole">
+                            <option value="smart_paragraph">✨ 自动插入文中对应段落（AI 定位画面所在段）</option>
+                            <option value="bottom">⬇️ 固定插入楼层底部</option>
+                            <option value="top">⬆️ 固定插入楼层顶部</option>
+                        </select>
+                    </div>
                     <label class="checkbox_label"><input type="checkbox" id="gi_disk_upload" checked /><span>插画自动落盘保存（防聊天记录膨胀变卡）</span></label>
                 </div>
 
