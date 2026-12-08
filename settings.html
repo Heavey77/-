@@ -219,6 +219,45 @@
                 </div>
 
                 <div class="gal-studio-box">
+                    <div class="gal-studio-title">🧍 新角色自动立绘专属配置（独立模型 &amp; 白底规范词，不混用正文画风）</div>
+                    <div class="gal-grid-2">
+                        <div class="gal-field">
+                            <label for="gi_portrait_provider">立绘专用后端</label>
+                            <select id="gi_portrait_provider" class="text_pole">
+                                <option value="same">跟随正文插画后端</option>
+                                <option value="novelai">NovelAI Diffusion</option>
+                                <option value="gemini">Google Gemini</option>
+                                <option value="flux">FLUX.1 Kontext</option>
+                                <option value="openai_compat">OpenAI 兼容接口</option>
+                            </select>
+                        </div>
+                        <div class="gal-field">
+                            <label for="gi_portrait_tpl">新角色默认立绘规格</label>
+                            <select id="gi_portrait_tpl" class="text_pole">
+                                <option value="portrait">高清全身立绘人设图</option>
+                                <option value="turnaround">标准人设三视图（正/侧/背）</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="gal-field">
+                        <label for="gi_portrait_model">立绘专用模型名（留空则使用该后端当前模型，API Key 复用「后端」页）</label>
+                        <div style="display:flex;gap:4px;">
+                            <input type="text" id="gi_portrait_model" class="text_pole" style="flex:1;min-width:0;" placeholder="如：gemini-3.1-flash-image 或 nai-diffusion-5-full" />
+                            <button type="button" id="gi_portrait_fetch_models_btn" class="menu_button" title="从对应后端拉取模型列表">🔄 拉取</button>
+                        </div>
+                        <select id="gi_portrait_model_select" class="text_pole" style="display:none;margin-top:4px;"></select>
+                    </div>
+                    <div class="gal-field">
+                        <label for="gi_portrait_pos">立绘专属正向规范词（仅用于立绘，不继承正文场景/画师串）</label>
+                        <textarea id="gi_portrait_pos" class="text_pole" rows="2"></textarea>
+                    </div>
+                    <div class="gal-field">
+                        <label for="gi_portrait_neg">立绘专属负向规范词（强力屏蔽背景、景物与杂乱光影）</label>
+                        <textarea id="gi_portrait_neg" class="text_pole" rows="2"></textarea>
+                    </div>
+                </div>
+
+                <div class="gal-studio-box">
                     <div class="gal-studio-title">😆 内置人设表情包工坊（锁定人设图 + 九宫格自动切图）</div>
                     <div class="gal-grid-2">
                         <div class="gal-field"><label for="gi_sticker_char">选择角色</label><select id="gi_sticker_char" class="text_pole"></select></div>

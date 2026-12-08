@@ -58,6 +58,11 @@ const DEFAULT_SETTINGS = {
     fabEnabled: false,
     autoGenerate: true,
     autoNewCharPortrait: false,
+    portraitProvider: 'same',
+    portraitModel: '',
+    portraitTemplate: 'portrait',
+    portraitPositivePrompt: 'masterpiece, best quality, character reference sheet, anime visual novel standing sprite, clean lineart, solid pure white background, simple background, flat even studio lighting, full body head to toe, clear facial features',
+    portraitNegativePrompt: 'scenery, landscape, complex background, outdoors, indoors, room, furniture, trees, foliage, sky, clouds, backlighting, lens flare, dramatic lighting, shadow, motion blur, wind, cropped, cut off, multiple people, crowd, text, watermark, signature, lowres, bad anatomy, bad hands',
     autoDelaySec: 1,
     maxConcurrency: 1,
     maxRetries: 1,
@@ -221,6 +226,27 @@ function getSettings() {
 function getActiveEntries(settings) {
     const group = settings.presetGroups?.[settings.activePresetName];
     return Array.isArray(group?.entries) ? group.entries : DEFAULT_PRESET_ENTRIES;
+}
+
+function buildPortraitSettings(baseSettings) {
+    const s = baseSettings || getSettings();
+    const targetProvider = (s.portraitProvider && s.portraitProvider !== 'same') ? s.portraitProvider : (s.provider || 'novelai');
+    const customModel = String(s.portraitModel || '').trim();
+    const out = {
+        ...s,
+        provider: targetProvider,
+        positivePrefix: String(s.portraitPositivePrompt || DEFAULT_SETTINGS.portraitPositivePrompt).trim(),
+        positiveSuffix: '',
+        negativePrompt: String(s.portraitNegativePrompt || DEFAULT_SETTINGS.portraitNegativePrompt).trim(),
+        _portraitIsolated: true,
+    };
+    if (customModel) {
+        if (targetProvider === 'novelai') out.naiModel = customModel;
+        else if (targetProvider === 'gemini') out.geminiModel = customModel;
+        else if (targetProvider === 'openai_compat') out.openaiImgModel = customModel;
+        else if (targetProvider === 'flux') out.fluxEndpoint = customModel;
+    }
+    return out;
 }
 
 function saveSettings() {
@@ -703,9 +729,11 @@ export async function scanAndGenerateNewCharacters(mesId) {
     const created = [];
     for (const nc of newChars.slice(0, 2)) {
         try {
+            const portraitSettings = buildPortraitSettings(settings);
+            const portraitTpl = settings.portraitTemplate || 'portrait';
             const res = await taskQueue.enqueue(`新角色立绘:${nc.name}`, async (signal) => {
-                notify(`发现新角色「${nc.name}」，正在队列生成高清立绘...`, 'info');
-                return generateCharacterSheet({ settings, charName: nc.name, dnaTags: nc.dnaTags, templateKey: 'portrait', signal });
+                notify(`发现新角色「${nc.name}」，正在使用独立立绘模型 (${portraitSettings.provider}) 生成规范白底立绘...`, 'info');
+                return generateCharacterSheet({ settings: portraitSettings, charName: nc.name, dnaTags: nc.dnaTags, templateKey: portraitTpl, signal });
             });
             const savedChar = await saveCharacter({
                 name: nc.name,
@@ -721,11 +749,11 @@ export async function scanAndGenerateNewCharacters(mesId) {
                 title: `新出场角色立绘：${nc.name}`,
                 charCard: getCurrentCharCardName(),
                 imageDataUrl: res.imageDataUrl,
-                provider: settings.provider,
+                provider: portraitSettings.provider,
                 prompt: res.usedPrompt,
                 matchedChars: [nc.name],
                 mesId: targetId,
-                regenPayload: { kind: 'character_sheet', charId: savedChar.id, charName: nc.name, dnaTags: nc.dnaTags, templateKey: 'portrait' },
+                regenPayload: { kind: 'character_sheet', charId: savedChar.id, charName: nc.name, dnaTags: nc.dnaTags, templateKey: portraitTpl, useDedicatedPortrait: true },
             });
             created.push(savedChar);
             notify(`新角色「${nc.name}」立绘已生成并入库！`, 'success');
@@ -944,7 +972,8 @@ async function regenerateGalleryItem(item) {
         await taskQueue.enqueue(`重绘:${item.title}`, async (signal) => {
             notify(`正在重新生成「${item.title}」...`, 'info');
             if (p.kind === 'character_sheet') {
-                const res = await generateCharacterSheet({ settings, charName: p.charName || item.title, dnaTags: p.dnaTags || '', templateKey: p.templateKey || 'portrait', signal });
+                const sheetSettings = p.useDedicatedPortrait ? buildPortraitSettings(settings) : settings;
+                const res = await generateCharacterSheet({ settings: sheetSettings, charName: p.charName || item.title, dnaTags: p.dnaTags || '', templateKey: p.templateKey || 'portrait', signal });
                 if (p.charId) {
                     const chars = await getAllCharacters();
                     const found = chars.find(c => c.id === p.charId);
@@ -1405,6 +1434,11 @@ function bindSettingsUI() {
     bindCheck('gi_fab_enabled', 'fabEnabled');
     bindCheck('gi_auto_gen', 'autoGenerate');
     bindCheck('gi_auto_new_char', 'autoNewCharPortrait');
+    bindVal('gi_portrait_provider', 'portraitProvider');
+    bindVal('gi_portrait_tpl', 'portraitTemplate');
+    bindVal('gi_portrait_model', 'portraitModel');
+    bindVal('gi_portrait_pos', 'portraitPositivePrompt');
+    bindVal('gi_portrait_neg', 'portraitNegativePrompt');
     bindCheck('gi_preview_before_gen', 'previewBeforeGen');
     bindVal('gi_insert_mode', 'insertMode');
     bindCheck('gi_table_bridge', 'enableTableBridge');
@@ -1908,6 +1942,65 @@ function bindSettingsUI() {
         type: 'openai',
         getBaseUrl: () => document.getElementById('gi_custom_llm_url')?.value || '',
         getApiKey: () => document.getElementById('gi_custom_llm_key')?.value || '',
+    });
+    document.getElementById('gi_portrait_fetch_models_btn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('gi_portrait_fetch_models_btn');
+        const sel = document.getElementById('gi_portrait_model_select');
+        const inp = document.getElementById('gi_portrait_model');
+        if (!btn || !sel || !inp) return;
+        const curS = getSettings();
+        const pType = (curS.portraitProvider && curS.portraitProvider !== 'same') ? curS.portraitProvider : (curS.provider || 'novelai');
+        if (pType === 'novelai') {
+            const naiModels = ['nai-diffusion-5-full', 'nai-diffusion-5-curated', 'nai-diffusion-4-5-full', 'nai-diffusion-4-5-curated', 'nai-diffusion-4-full'];
+            sel.innerHTML = '<option value="">-- 选择 NovelAI 模型 --</option>' + naiModels.map(m => `<option value="${m}">${m}</option>`).join('');
+            sel.style.display = 'block';
+            notify('已列出 NovelAI 可选模型', 'info');
+            return;
+        }
+        if (pType !== 'gemini' && pType !== 'openai_compat') {
+            notify('当前立绘后端不支持拉取模型列表，请直接填写模型或接口地址', 'info');
+            return;
+        }
+        const prevText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '拉取中...';
+        try {
+            const models = await fetchModelsForProvider({
+                type: pType === 'gemini' ? 'gemini' : 'openai',
+                baseUrl: pType === 'gemini' ? (document.getElementById('gi_gemini_url')?.value || curS.geminiBaseUrl) : (document.getElementById('gi_oai_url')?.value || curS.openaiImgBaseUrl),
+                apiKey: pType === 'gemini' ? (document.getElementById('gi_gemini_key')?.value || curS.geminiApiKey) : (document.getElementById('gi_oai_key')?.value || curS.openaiImgApiKey),
+            });
+            const currentVal = inp.value.trim();
+            sel.innerHTML = '';
+            const ph = document.createElement('option');
+            ph.value = '';
+            ph.textContent = `-- 请选择立绘模型（共 ${models.length} 个）--`;
+            sel.appendChild(ph);
+            models.forEach((m) => {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = m;
+                if (m === currentVal) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            sel.style.display = 'block';
+            notify(`已拉取 ${models.length} 个立绘模型`, 'success');
+        } catch (err) {
+            notify(err.message || '拉取立绘模型失败', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = prevText;
+        }
+    });
+    document.getElementById('gi_portrait_model_select')?.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (!val) return;
+        const inp = document.getElementById('gi_portrait_model');
+        if (inp) {
+            inp.value = val;
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            notify(`已设置立绘模型：${val}`, 'info');
+        }
     });
 
     document.getElementById('gi_test_conn_btn')?.addEventListener('click', async () => {
