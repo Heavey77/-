@@ -104,7 +104,7 @@
                 <div class="gal-provider-box" data-provider-box="gemini" style="display:none;">
                     <div class="gal-field"><label for="gi_gemini_key">Gemini API Key</label><input type="password" id="gi_gemini_key" class="text_pole" placeholder="AIza..." /></div>
                     <div class="gal-grid-2">
-                        <div class="gal-field"><label for="gi_gemini_model">模型名称</label><input type="text" id="gi_gemini_model" class="text_pole" value="gemini-2.5-flash-image" /></div>
+                        <div class="gal-field"><label for="gi_gemini_model">模型名称</label><div style="display:flex;gap:4px;"><input type="text" id="gi_gemini_model" class="text_pole" style="flex:1;min-width:0;" value="gemini-2.5-flash-image" /><button type="button" id="gi_gemini_fetch_models_btn" class="menu_button" title="从接口拉取模型列表">🔄 拉取</button></div><select id="gi_gemini_model_select" class="text_pole" style="display:none;margin-top:4px;"></select></div>
                         <div class="gal-field"><label for="gi_gemini_url">Base URL（可填反代）</label><input type="text" id="gi_gemini_url" class="text_pole" value="https://generativelanguage.googleapis.com" /></div>
                     </div>
                 </div>
@@ -126,7 +126,7 @@
                     <div class="gal-field"><label for="gi_oai_url">Base URL</label><input type="text" id="gi_oai_url" class="text_pole" value="https://api.openai.com/v1" /></div>
                     <div class="gal-grid-2">
                         <div class="gal-field"><label for="gi_oai_key">API Key</label><input type="password" id="gi_oai_key" class="text_pole" /></div>
-                        <div class="gal-field"><label for="gi_oai_model">模型名</label><input type="text" id="gi_oai_model" class="text_pole" value="gpt-image-1" /></div>
+                        <div class="gal-field"><label for="gi_oai_model">模型名</label><div style="display:flex;gap:4px;"><input type="text" id="gi_oai_model" class="text_pole" style="flex:1;min-width:0;" value="gpt-image-1" /><button type="button" id="gi_oai_fetch_models_btn" class="menu_button" title="从接口拉取模型列表">🔄 拉取</button></div><select id="gi_oai_model_select" class="text_pole" style="display:none;margin-top:4px;"></select></div>
                     </div>
                     <div class="gal-grid-2">
                         <div class="gal-field"><label for="gi_oai_size">尺寸</label><input type="text" id="gi_oai_size" class="text_pole" value="1024x1536" /></div>
@@ -337,7 +337,7 @@
                     <div class="gal-field"><label for="gi_custom_llm_url">独立 LLM Base URL</label><input type="text" id="gi_custom_llm_url" class="text_pole" placeholder="https://api.openai.com/v1" /></div>
                     <div class="gal-grid-2">
                         <div class="gal-field"><label for="gi_custom_llm_key">独立 LLM API Key</label><input type="password" id="gi_custom_llm_key" class="text_pole" /></div>
-                        <div class="gal-field"><label for="gi_custom_llm_model">模型名称</label><input type="text" id="gi_custom_llm_model" class="text_pole" placeholder="gpt-4o-mini" /></div>
+                        <div class="gal-field"><label for="gi_custom_llm_model">模型名称</label><div style="display:flex;gap:4px;"><input type="text" id="gi_custom_llm_model" class="text_pole" style="flex:1;min-width:0;" placeholder="gpt-4o-mini" /><button type="button" id="gi_llm_fetch_models_btn" class="menu_button" title="从接口拉取模型列表">🔄 拉取</button></div><select id="gi_custom_llm_model_select" class="text_pole" style="display:none;margin-top:4px;"></select></div>
                     </div>
                 </div>
 
