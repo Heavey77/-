@@ -2265,12 +2265,26 @@ function bindSettingsUI() {
         notify(`已导入「${matched.name}」外貌与穿搭`, 'success');
     });
 
-    document.getElementById('gi_gen_sheet_btn')?.addEventListener('click', async () => {
+    document.getElementById('gi_gen_sheet_btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
         const name = document.getElementById('gi_char_name').value.trim() || '新角色';
         const dna = document.getElementById('gi_char_dna').value.trim();
         const tpl = document.getElementById('gi_sheet_tpl').value;
         const presetChoice = document.getElementById('gi_sheet_artist_preset')?.value || '__follow__';
         if (!dna) { notify('请先填写外貌 DNA 描述', 'warning'); return; }
+
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ 加载中，正在生成人设图...';
+        const previewBox = document.getElementById('gi_char_preview');
+        const loadingTip = document.createElement('div');
+        loadingTip.className = 'gal-hint gi-inline-loading';
+        loadingTip.style.margin = '6px 0 0';
+        loadingTip.textContent = `⏳ 加载中：正在为「${name}」生成人设图，请稍候...`;
+        if (previewBox) previewBox.prepend(loadingTip);
+        notify(`⏳ 已开始生成「${name}」人设图，加载中...`, 'info');
+
         try {
             const baseSettings = getSettings();
             let sheetSettings = baseSettings;
@@ -2295,14 +2309,26 @@ function bindSettingsUI() {
             await addGalleryItem({ type: 'character', title: `人设图：${name}`, charCard: getCurrentCharCardName(), imageDataUrl: res.imageDataUrl, provider: getSettings().provider, prompt: res.usedPrompt, matchedChars: [name], regenPayload: { kind: 'character_sheet', charId: document.getElementById('gi_char_id').value || '', charName: name, dnaTags: dna, templateKey: tpl } });
             await renderGalleryList();
             notify(`「${name}」人设图已生成！`, 'success');
-        } catch (err) { notify(err.message || '生成人设图失败', 'error'); }
+        } catch (err) {
+            notify(err.message || '生成人设图失败', 'error');
+        } finally {
+            loadingTip.remove();
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
     });
 
-    document.getElementById('gi_gen_outfit_btn')?.addEventListener('click', async () => {
+    document.getElementById('gi_gen_outfit_btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
         const name = document.getElementById('gi_outfit_name').value.trim() || '新服装';
         const dna = document.getElementById('gi_outfit_dna').value.trim();
         const tpl = document.getElementById('gi_outfit_tpl').value;
         if (!dna) { notify('请先填写服装英文 DNA 标签', 'warning'); return; }
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ 加载中...';
+        notify(`⏳ 已开始生成纯服装「${name}」，加载中...`, 'info');
         try {
             const res = await taskQueue.enqueue(`纯服装:${name}`, (signal) =>
                 generateStandaloneOutfit({ settings: getSettings(), outfitName: name, outfitDnaTags: dna, templateKey: tpl, signal })
@@ -2313,14 +2339,21 @@ function bindSettingsUI() {
             await renderGalleryList();
             notify(`纯服装图「${name}」已生成！`, 'success');
         } catch (err) { notify(err.message || '生成纯服装图失败', 'error'); }
+        finally { btn.disabled = false; btn.textContent = origText; }
     });
 
-    document.getElementById('gi_gen_sticker_btn')?.addEventListener('click', async () => {
+    document.getElementById('gi_gen_sticker_btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
         const charId = document.getElementById('gi_sticker_char').value;
         const tpl = document.getElementById('gi_sticker_tpl').value;
         const customEmotion = document.getElementById('gi_sticker_emotion').value.trim();
         const charObj = (await getAllCharacters()).find(c => c.id === charId);
         if (!charObj) { notify('请先保存至少一个角色人设', 'warning'); return; }
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ 加载中，正在生成表情包...';
+        notify(`⏳ 已开始为「${charObj.name}」生成表情包，加载中...`, 'info');
         try {
             const res = await taskQueue.enqueue(`表情包:${charObj.name}`, (signal) =>
                 generateCharacterStickers({ settings: getSettings(), charObj, templateKey: tpl, customEmotion, signal })
@@ -2333,6 +2366,7 @@ function bindSettingsUI() {
             await renderGalleryList();
             notify(`「${charObj.name}」表情包已生成！`, 'success');
         } catch (err) { notify(err.message || '生成表情包失败', 'error'); }
+        finally { btn.disabled = false; btn.textContent = origText; }
     });
 
     document.getElementById('gi_slice_sticker_btn')?.addEventListener('click', async () => {
