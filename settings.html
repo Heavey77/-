@@ -206,6 +206,16 @@
                         </div>
                         <input type="text" id="gi_char_dna" class="text_pole" placeholder="1girl, long black hair, dark brown eyes, mole under left eye" />
                     </div>
+                    <div class="gal-field">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
+                            <label for="gi_char_outfit_dna">👗 服装 DNA 标签（英文，防 NAI 不读衣服参考图）</label>
+                            <div style="display:flex;gap:4px;">
+                                <button type="button" id="gi_parse_char_outfit_btn" class="menu_button" style="font-size:0.75em;padding:2px 6px;" title="用 AI 识图解析下方默认服装图并一键填入标签">✨ AI 解析服装图</button>
+                                <button type="button" id="gi_pull_wardrobe_outfit_btn" class="menu_button" style="font-size:0.75em;padding:2px 6px;" title="从独立衣橱导入该角色或已保存服装的图与标签">👗 从衣橱导入</button>
+                            </div>
+                        </div>
+                        <input type="text" id="gi_char_outfit_dna" class="text_pole" placeholder="cream silk blouse, pleated midi skirt, gold earrings（可上传/生成衣服图后点右侧 AI 解析一键填入）" />
+                    </div>
                     <div class="gal-grid-3">
                         <div class="gal-field">
                             <label for="gi_char_reftype">NAI 参考类型</label>
@@ -284,6 +294,16 @@
                         <select id="gi_portrait_model_select" class="text_pole" style="display:none;margin-top:4px;"></select>
                     </div>
                     <div class="gal-field">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                            <label for="gi_portrait_artist_preset">🎨 自动立绘预制画风（拉取画师预设库）</label>
+                            <button type="button" id="gi_portrait_sync_presets_btn" class="menu_button" style="font-size:0.75em;padding:2px 6px;">🔄 同步画风列表</button>
+                        </div>
+                        <select id="gi_portrait_artist_preset" class="text_pole">
+                            <option value="__none__">不叠加预制画风（仅用下方专属规范词）</option>
+                            <option value="__follow__">跟随当前全局画风</option>
+                        </select>
+                    </div>
+                    <div class="gal-field">
                         <label for="gi_portrait_pos">立绘专属正向规范词（仅用于立绘，不继承正文场景/画师串）</label>
                         <textarea id="gi_portrait_pos" class="text_pole" rows="2"></textarea>
                     </div>
@@ -360,7 +380,13 @@
                         <div class="gal-field"><label for="gi_outfit_char">专属角色（留空为通用）</label><input type="text" id="gi_outfit_char" class="text_pole" placeholder="例如：林悠" /></div>
                     </div>
                     <div class="gal-field"><label for="gi_outfit_keywords">自动换装触发词（逗号分隔）</label><input type="text" id="gi_outfit_keywords" class="text_pole" placeholder="水手服, 校服, 制服" /></div>
-                    <div class="gal-field"><label for="gi_outfit_dna">服装英文 DNA 标签</label><input type="text" id="gi_outfit_dna" class="text_pole" placeholder="white sailor shirt, navy pleated skirt, red ribbon" /></div>
+                    <div class="gal-field">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                            <label for="gi_outfit_dna">服装英文 DNA 标签</label>
+                            <button type="button" id="gi_parse_wardrobe_outfit_btn" class="menu_button" style="font-size:0.75em;padding:2px 6px;" title="AI 解析已生成/上传的衣服图片并自动填入标签">✨ AI 解析衣服图</button>
+                        </div>
+                        <input type="text" id="gi_outfit_dna" class="text_pole" placeholder="white sailor shirt, navy pleated skirt, red ribbon" />
+                    </div>
                     <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
                         <select id="gi_outfit_tpl" class="text_pole" style="flex:1;">
                             <option value="flat_lay">纯服装平铺设定图（无人物）</option>

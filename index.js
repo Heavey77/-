@@ -42,7 +42,7 @@ import {
     detectNewCharactersFromStory,
 } from './lib/promptEngine.js';
 import { expandPromptMacros, parseNaiColumns, extractImageTagsFromText, parseInlineImageTag } from './lib/promptSyntax.js?v=20261209-inline-image-fix';
-import { generateImageByProvider, testProviderConnection, fetchModelsForProvider } from './lib/providers.js';
+import { generateImageByProvider, testProviderConnection, fetchModelsForProvider, parseOutfitImageToTags } from './lib/providers.js';
 import { persistImageToSillyTavern } from './lib/imageStorage.js';
 import {
     COMMON_STICKER_EXPRESSIONS,
@@ -68,6 +68,7 @@ const DEFAULT_SETTINGS = {
     portraitProvider: 'same',
     portraitModel: '',
     portraitTemplate: 'portrait',
+    portraitArtistPreset: '__none__',
     portraitPositivePrompt: 'masterpiece, best quality, character reference sheet, anime visual novel standing sprite, clean lineart, solid pure white background, simple background, flat even studio lighting, full body head to toe, clear facial features',
     portraitNegativePrompt: 'scenery, landscape, complex background, outdoors, indoors, room, furniture, trees, foliage, sky, clouds, backlighting, lens flare, dramatic lighting, shadow, motion blur, wind, cropped, cut off, multiple people, crowd, text, watermark, signature, lowres, bad anatomy, bad hands',
     autoDelaySec: 1,
@@ -365,12 +366,27 @@ function buildPortraitSettings(baseSettings) {
     const s = baseSettings || getSettings();
     const targetProvider = (s.portraitProvider && s.portraitProvider !== 'same') ? s.portraitProvider : (s.provider || 'novelai');
     const customModel = String(s.portraitModel || '').trim();
+    const presetChoice = s.portraitArtistPreset || '__none__';
+    let presetPrefix = '';
+    let presetNeg = '';
+    if (presetChoice === '__follow__') {
+        presetPrefix = String(s.positivePrefix || '').trim();
+        presetNeg = String(s.negativePrompt || '').trim();
+    } else if (presetChoice !== '__none__' && s.artistPresets?.[presetChoice]) {
+        presetPrefix = String(s.artistPresets[presetChoice].prefix || '').trim();
+        presetNeg = String(s.artistPresets[presetChoice].negative || '').trim();
+    }
+    const cleanPresetPrefix = presetPrefix
+        .replace(/\b(detailed background|cinematic lighting|backlighting|sunset|dramatic lighting|cherry blossom background|blurred vintage interior background)\b\s*,?/gi, '')
+        .trim();
+    const basePortraitPos = String(s.portraitPositivePrompt || DEFAULT_SETTINGS.portraitPositivePrompt).trim();
+    const basePortraitNeg = String(s.portraitNegativePrompt || DEFAULT_SETTINGS.portraitNegativePrompt).trim();
     const out = {
         ...s,
         provider: targetProvider,
-        positivePrefix: String(s.portraitPositivePrompt || DEFAULT_SETTINGS.portraitPositivePrompt).trim(),
+        positivePrefix: [cleanPresetPrefix, basePortraitPos].filter(Boolean).join(', '),
         positiveSuffix: '',
-        negativePrompt: String(s.portraitNegativePrompt || DEFAULT_SETTINGS.portraitNegativePrompt).trim(),
+        negativePrompt: [basePortraitNeg, presetNeg].filter(Boolean).join(', '),
         _portraitIsolated: true,
     };
     if (customModel) {
@@ -1101,7 +1117,11 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
         }
 
         const charDnaText = matchedChars.length
-            ? matchedChars.map(c => `- ${c.name}: ${c.dnaTags || '（以参考图为准）'}`).join('\n')
+            ? matchedChars.map(c => {
+                const parts = [c.dnaTags || '（以参考图为准）'];
+                if (c.outfitDnaTags) parts.push(`默认服装: ${c.outfitDnaTags}`);
+                return `- ${c.name}: ${parts.join(' | ')}`;
+            }).join('\n')
             : '';
 
         const providerLabelMap = {
@@ -1498,6 +1518,18 @@ function renderArtistSelector() {
         });
         if (Array.from(sheetSel.options).some(o => o.value === prev)) sheetSel.value = prev;
     }
+    const portraitSel = document.getElementById('gi_portrait_artist_preset');
+    if (portraitSel) {
+        const savedChoice = s.portraitArtistPreset || '__none__';
+        portraitSel.innerHTML = '<option value="__none__">不叠加预制画风（仅用下方专属规范词）</option><option value="__follow__">跟随当前全局画风</option>';
+        Object.keys(s.artistPresets).forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = `🎨 ${name}`;
+            portraitSel.appendChild(opt);
+        });
+        portraitSel.value = Array.from(portraitSel.options).some(o => o.value === savedChoice) ? savedChoice : '__none__';
+    }
 }
 
 let didAutoDedupeChars = false;
@@ -1789,6 +1821,7 @@ async function renderCharacterList() {
                 document.getElementById('gi_char_name').value = c.name;
                 document.getElementById('gi_char_aliases').value = (c.aliases || []).join(', ');
                 document.getElementById('gi_char_dna').value = c.dnaTags || '';
+                const oDnaEl = document.getElementById('gi_char_outfit_dna'); if (oDnaEl) oDnaEl.value = c.outfitDnaTags || '';
                 document.getElementById('gi_char_reftype').value = c.refType || 'character&style';
                 document.getElementById('gi_char_strength').value = c.strength;
                 document.getElementById('gi_char_fidelity').value = c.fidelity;
@@ -2037,6 +2070,7 @@ function bindSettingsUI() {
     bindCheck('gi_auto_new_char', 'autoNewCharPortrait');
     bindVal('gi_portrait_provider', 'portraitProvider');
     bindVal('gi_portrait_tpl', 'portraitTemplate');
+    bindVal('gi_portrait_artist_preset', 'portraitArtistPreset');
     bindVal('gi_portrait_model', 'portraitModel');
     bindVal('gi_portrait_pos', 'portraitPositivePrompt');
     bindVal('gi_portrait_neg', 'portraitNegativePrompt');
@@ -2270,6 +2304,8 @@ function bindSettingsUI() {
         if (btn.disabled) return;
         const name = document.getElementById('gi_char_name').value.trim() || '新角色';
         const dna = document.getElementById('gi_char_dna').value.trim();
+        const outfitDna = (document.getElementById('gi_char_outfit_dna')?.value || '').trim();
+        const combinedSheetDna = [dna, outfitDna].filter(Boolean).join(', ');
         const tpl = document.getElementById('gi_sheet_tpl').value;
         const presetChoice = document.getElementById('gi_sheet_artist_preset')?.value || '__follow__';
         if (!dna) { notify('请先填写外貌 DNA 描述', 'warning'); return; }
@@ -2302,7 +2338,7 @@ function bindSettingsUI() {
             }
             const primaryRef = tempCharImages[0] || '';
             const res = await taskQueue.enqueue(`人设图:${name}`, (signal) =>
-                generateCharacterSheet({ settings: sheetSettings, charName: name, dnaTags: dna, templateKey: tpl, existingCharRef: (primaryRef || tempOutfitImage) ? { name, imageDataUrl: primaryRef, outfitImageDataUrl: tempOutfitImage || '', refType: 'character&style', strength: 0.9, fidelity: 0.85 } : null, signal })
+                generateCharacterSheet({ settings: sheetSettings, charName: name, dnaTags: combinedSheetDna, templateKey: tpl, existingCharRef: (primaryRef || tempOutfitImage) ? { name, imageDataUrl: primaryRef, outfitImageDataUrl: tempOutfitImage || '', refType: 'character&style', strength: 0.9, fidelity: 0.85 } : null, signal })
             );
             tempCharImages.push(res.imageDataUrl);
             renderTempCharPreview();
@@ -2421,6 +2457,7 @@ function bindSettingsUI() {
             name,
             aliases: document.getElementById('gi_char_aliases').value,
             dnaTags: document.getElementById('gi_char_dna').value,
+            outfitDnaTags: document.getElementById('gi_char_outfit_dna')?.value || '',
             refType: document.getElementById('gi_char_reftype').value,
             strength: Number(document.getElementById('gi_char_strength').value),
             fidelity: Number(document.getElementById('gi_char_fidelity').value),
@@ -2496,7 +2533,84 @@ function bindSettingsUI() {
         syncStickerEmotionFromPresets();
         renderStickerPresetChips();
     });
-    document.getElementById('gi_char_reset_btn')?.addEventListener('click', () => { ['gi_char_id', 'gi_char_card', 'gi_char_name', 'gi_char_aliases', 'gi_char_dna', 'gi_char_file', 'gi_char_outfit_file'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); tempCharImages = []; tempOutfitImage = ''; renderTempCharPreview(); document.getElementById('gi_char_outfit_preview').innerHTML = ''; });
+    document.getElementById('gi_char_reset_btn')?.addEventListener('click', () => { ['gi_char_id', 'gi_char_card', 'gi_char_name', 'gi_char_aliases', 'gi_char_dna', 'gi_char_outfit_dna', 'gi_char_file', 'gi_char_outfit_file'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); tempCharImages = []; tempOutfitImage = ''; renderTempCharPreview(); document.getElementById('gi_char_outfit_preview').innerHTML = ''; });
+
+    // AI Vision parse outfit image -> outfit DNA tags (Character Editor)
+    document.getElementById('gi_parse_char_outfit_btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        const imgSrc = tempOutfitImage || tempCharImages[0] || '';
+        if (!imgSrc) { notify('请先上传或生成「默认绑定服装图」（或先有人设参考图）再解析', 'warning'); return; }
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ 解析中...';
+        notify('⏳ 正在用 AI 解析服装图片并提取英文标签...', 'info');
+        try {
+            const tags = await parseOutfitImageToTags({ settings: getSettings(), imageDataUrl: imgSrc });
+            const el = document.getElementById('gi_char_outfit_dna');
+            if (el) el.value = tags;
+            notify('✅ 已解析服装图并一键导入服装 DNA 标签！', 'success');
+        } catch (err) {
+            notify(err.message || 'AI 解析服装图失败', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+    });
+
+    // Pull matching outfit (image + DNA tags) from Independent Wardrobe into Character Editor
+    document.getElementById('gi_pull_wardrobe_outfit_btn')?.addEventListener('click', async () => {
+        const outfits = await getAllOutfits();
+        if (!outfits.length) { notify('独立衣橱为空，请先在「衣橱」页生成或保存服装', 'warning'); return; }
+        const charName = (document.getElementById('gi_char_name')?.value || '').trim();
+        let picked = outfits.find(o => charName && o.boundCharName && (o.boundCharName.includes(charName) || charName.includes(o.boundCharName)));
+        if (!picked && outfits.length === 1) picked = outfits[0];
+        if (!picked) {
+            const names = outfits.map((o, i) => `${i + 1}. ${o.name}${o.boundCharName ? ` (${o.boundCharName})` : ''}`).join('\n');
+            const ans = await promptTextInput(`请选择要导入的衣橱服装编号：\n${names}`, '1');
+            const idx = Number(ans) - 1;
+            if (!Number.isInteger(idx) || idx < 0 || idx >= outfits.length) return;
+            picked = outfits[idx];
+        }
+        const oDnaEl = document.getElementById('gi_char_outfit_dna');
+        if (oDnaEl && picked.dnaTags) oDnaEl.value = picked.dnaTags;
+        if (picked.imageDataUrl) {
+            tempOutfitImage = picked.imageDataUrl;
+            const prevEl = document.getElementById('gi_char_outfit_preview');
+            if (prevEl) prevEl.innerHTML = `<img src="${escapeHtml(sanitizeImageSrc(tempOutfitImage))}" />`;
+        }
+        notify(`已从衣橱导入服装「${picked.name}」的参考图与服装 DNA 标签`, 'success');
+    });
+
+    // AI Vision parse outfit image -> outfit DNA tags (Independent Wardrobe Tab)
+    document.getElementById('gi_parse_wardrobe_outfit_btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        if (!tempWardrobeImage) { notify('请先在上方生成或上传一张纯服装参考图', 'warning'); return; }
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ 解析中...';
+        notify('⏳ 正在用 AI 解析衣服图片提取英文标签...', 'info');
+        try {
+            const tags = await parseOutfitImageToTags({ settings: getSettings(), imageDataUrl: tempWardrobeImage });
+            const el = document.getElementById('gi_outfit_dna');
+            if (el) el.value = tags;
+            notify('✅ 已自动解析并填入服装英文 DNA 标签！', 'success');
+        } catch (err) {
+            notify(err.message || 'AI 解析衣服图失败', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+    });
+
+    // Sync artist presets into auto-portrait dropdown
+    document.getElementById('gi_portrait_sync_presets_btn')?.addEventListener('click', () => {
+        renderArtistSelector();
+        const cnt = Object.keys(getSettings().artistPresets || {}).length;
+        notify(`已同步 ${cnt} 组预制画风到立绘画风下拉框`, 'success');
+    });
+
     document.getElementById('gi_char_export_btn')?.addEventListener('click', async () => downloadJsonFile(`galillust_chars_${Date.now()}.json`, { characters: await getAllCharacters() }));
     document.getElementById('gi_char_import_btn')?.addEventListener('click', () => document.getElementById('gi_char_import_file')?.click());
     document.getElementById('gi_char_import_file')?.addEventListener('change', async (e) => {
