@@ -219,12 +219,24 @@
 
                     <div class="gal-studio-box">
                         <div class="gal-studio-title">📐 内置人设图工坊</div>
+                        <div class="gal-grid-2" style="margin-bottom:6px;">
+                            <div class="gal-field" style="margin-bottom:0;">
+                                <label for="gi_sheet_tpl">人设图规格</label>
+                                <select id="gi_sheet_tpl" class="text_pole">
+                                    <option value="turnaround">标准人设三视图（正/侧/背）</option>
+                                    <option value="portrait">高清全身立绘人设图</option>
+                                </select>
+                            </div>
+                            <div class="gal-field" style="margin-bottom:0;">
+                                <label for="gi_sheet_artist_preset">🎨 拉取预制画风</label>
+                                <select id="gi_sheet_artist_preset" class="text_pole">
+                                    <option value="__follow__">跟随当前全局画风</option>
+                                    <option value="__none__">无额外画风（纯白底默认）</option>
+                                </select>
+                            </div>
+                        </div>
                         <div style="display:flex;gap:6px;align-items:center;">
-                            <select id="gi_sheet_tpl" class="text_pole" style="flex:1;">
-                                <option value="turnaround">标准人设三视图（正/侧/背）</option>
-                                <option value="portrait">高清全身立绘人设图</option>
-                            </select>
-                            <button type="button" id="gi_gen_sheet_btn" class="menu_button">✨ AI 生成人设图</button>
+                            <button type="button" id="gi_gen_sheet_btn" class="menu_button" style="flex:1;">✨ AI 生成人设图</button>
                         </div>
                     </div>
 
@@ -281,8 +293,13 @@
                     </div>
                 </div>
 
-                <div class="gal-studio-box">
-                    <div class="gal-studio-title">😆 内置人设表情包工坊（锁定人设图 + 九宫格自动切图）</div>
+                <details class="gal-studio-box gi-collapsible-studio">
+                    <summary class="gi-collapsible-summary">
+                        <span>😆 内置人设表情包工坊（含 20 个通用表情词 + 九宫格切图）</span>
+                        <span class="gi-collapsible-hint">展开 ▾</span>
+                    </summary>
+                    <div class="gi-collapsible-body">
+
                     <div class="gal-grid-2">
                         <div class="gal-field"><label for="gi_sticker_char">选择角色</label><select id="gi_sticker_char" class="text_pole"></select></div>
                         <div class="gal-field">
@@ -309,7 +326,8 @@
                         <button type="button" id="gi_slice_sticker_btn" class="menu_button" style="display:none;">✂️ 一键切分并保存单张</button>
                     </div>
                     <div id="gi_sticker_result_box" class="gal-sticker-result"></div>
-                </div>
+                    </div>
+                </details>
 
                 <div class="gal-studio-box" style="margin-top:8px;">
                     <div class="gi-folder-toolbar">

@@ -80,7 +80,7 @@ const DEFAULT_SETTINGS = {
     previewBeforeGen: false,
     insertMode: 'smart_paragraph',
     directorMode: 'normal',
-    settingsVersion: 3,
+    settingsVersion: 4,
     galleryAutoCleanDays: 0,
     provider: 'novelai',
     naiApiKey: '',
@@ -116,6 +116,86 @@ const DEFAULT_SETTINGS = {
             prefix: 'masterpiece, painterly anime style, soft volumetric lighting, rich color depth',
             suffix: 'film grain, depth of field, atmospheric',
             negative: 'flat color, lowres, bad anatomy, extra fingers, text, watermark',
+        },
+        '复古萌': {
+            prefix: '2::artist liyuliyuzhou::, 1.5::artist jadetilaurant::, 0.5::artist poro (apom6n)::, year 2025, year 2026, best quality, masterpiece, absurdres, very aesthetic, highres',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '厚涂萌': {
+            prefix: '0.9::artist himetsuki_luna::, 2::artist tacfigure::, 0.8::artist qin_ningshui_buleng::, 0.5::artist yanyannonoz::, year 2025, year 2026, masterpiece, best quality, absurdres, very aesthetic, highres',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '张力萌': {
+            prefix: '1.5::artist kaneni::, 0.8::artist mgong520::, 0.6::artist anzekeye::, year 2025, year 2026, masterpiece, best quality, absurdres, very aesthetic, highres',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '动感萌': {
+            prefix: '1.2::artist soreeyu_(sore-yu)::, 0.8::artist renzhi00334233::, 1.6::artist chizunyanko::, 0.3::artist wolrero::, year 2025, year 2026, masterpiece, best quality, absurdres, very aesthetic, highres, detailed background',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '萌': {
+            prefix: '1.6::artist reyuchan0::, 1.2::artist nailiu mashu::, 0.3::artist wolrero::, year 2025, year 2026, masterpiece, best quality, absurdres, very aesthetic, highres',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '汞风男女通用（光污染）': {
+            prefix: '4::masterpiece, best quality::, year 2026, year 2025, year 2024, newest, 1.4::artist:mgong520_::, 1.5::artist liyuliyuzhou::, 1.1::artist:japtangtang2_::, 1.1::artist:zero_q_0q::, 0.5::artist:crossota::, 0.7::artist:ang_yiqian_(self_cultivation)_::, 0.6::artist:deadprince::, 0.9::artist:iuew::, 1::artist:kiki_(re_6xxx)_::, 0.9::artist:muyihui::, 0.7::artist:chuzenji::, 0.5::artist:hekouziran::, 0.1::artist:ie_(raarami)::, -2::artist collaboration::, no text',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '偏女性向': {
+            prefix: '4::masterpiece, best quality::, year 2026, year 2025, year 2024, newest, 2::artist tacfigure::, 1.3::artist himetsuki_luna::, 1.4::artist qin_ningshui_buleng::, 0.5::artist:mgong520_::, 0.8::artist liyuliyuzhou::, 0.8::artist:japtangtang2_::, 0.5::artist:crossota::, 0.7::artist:ang_yiqian_(self_cultivation)_::, 0.6::artist:deadprince::, 0.9::artist:iuew::, 1::artist:kiki_(re_6xxx)_::, 0.9::artist:muyihui::, 0.7::artist:chuzenji::, 0.5::artist:hekouziran::, 0.7::artist:ie_(raarami)::, -2::artist collaboration::, no text',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '古风': {
+            prefix: '4::masterpiece, best quality::, year 2026, year 2025, year 2024, newest, 2::artist yi_zhi_er_ding_xin_wu::, 1.5::artist Uminonew::, 1.1::artist liyuliyuzhou::, 1.2::zero_q_0q::, 1.3::artist Haemooowo::, 1.1::artist Bloodybeni::, 1.2::artist xiaoyia134_::, 1.4::artist sudong_tangyuan::, 0.8::artist qin_ningshui_buleng::, 0.7::artist liyuliyuzhou::, 0.2::artist mgong520_::, 0.3::artist ibuki_satsuki::, 0.9::artist:ie_(raarami)::, {{No text}}, Hanfu, {{Chinese style}}',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '清透画风': {
+            prefix: '4::masterpiece, best quality::, year 2026, year 2025, year 2024, newest, 2::artist liyuliyuzhou::, 0.2::artist:bunchi::, 1.1::artist:ie_(raarami)::, 1.2::artist:sos_adult::, 1.2::artist:shiroi_yoru::, 0.9::artist:channel_(caststation)::, 0.2::artist:mochirong::, 0.7::artist:ningen_mame::, 0.5::artist:ndgd::, 0.8::artist qin_ningshui_buleng::, 0.7::kiki_(re_6xxx)_::, 0.7::artist mgong520_::, -2::artist collaboration::, No text',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '复古华丽（男向）': {
+            prefix: 'masterpiece, best quality, ultra-detailed, soft warm indoor lighting, rich deep colors, japanese anime illustration, elegant retro aesthetic, mysterious atmospheric vibe, deep depth of field',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '清新治愈（女向）': {
+            prefix: 'masterpiece, best quality, ultra-detailed, soft warm sunlight, vibrant pastel colors, japanese anime illustration, fresh healing aesthetic, classic lolita art, warm bright spring atmosphere, dreamy gentle vibe, deep depth of field',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '西幻暗黑手绘': {
+            prefix: 'masterpiece, best quality, ultra-detailed, absurdres, dark european fantasy illustration, vintage comic sketch style, light wash coloring, cold tone painting, solemn epic atmosphere, lonely sacred vibe',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '2.5次元清冷': {
+            prefix: 'year2025, year2026, detailed, 0.8::ink::, 0.8::translucent colors::, 2.2::pale color::, 0.8::soft color::, 0.3::low contrast::, 2::low saturation::, 0.2::artist flamma_(immortalemignis)::, 1.2::artist seapall::, 0.6::artist mgong520::, 0.8::chongzhen_085::, 0.2::artist aiwo o lite::, 0.5::artist kirochy::, 0.7::artist ask(askzy)::',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '水彩厚涂': {
+            prefix: '(artist:zero_q0q:0.9), (artist:zhibuji_loom:1.0), (artist:yeej_chan:0.7), (artist:rei_(sanbonzakura):1.0), year:2024, year:2025, year:2026, masterpiece, very aesthetic, no text, watercolor style, loose brushstrokes, painterly style, sketchy, expressive strokes, gentle color blending, soft muted colors, pastel tones, 1.2::cinematic angle::, 1.3::depth of field::, 1.1::dynamic composition::, 1.2::layered composition::, 1.2::atmospheric perspective::, 1.1::dramatic lighting::, soft shadows, rim lighting, natural lighting, airy, poetic, gentle mood, 1.0::natural proportions::, 1.0::soft shading::',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '标准白底立绘': {
+            prefix: 'masterpiece, best quality, flat illustration, 2D character standing sprite, full body character art, clean lineart, soft cel shading, simple flat color, no complex shadow, solid white background, isolated character, sharp outline, clean aesthetic, graphic style, high contrast, no background clutter, full body',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
+        },
+        '唯美逆光电影感': {
+            prefix: 'masterpiece, best quality, ultra-detailed, highres, 8k, anime style, official art, vintage film aesthetic, cinematic lighting, dreamy atmosphere, strong backlighting, warm golden sunlight, light rays and lens flare, soft glowing skin, bokeh',
+            suffix: '',
+            negative: 'text, logo, 2::signature, watermark::, too many watermarks, 1990s (style), bad anatomy, distorted anatomy, disfigured, bad hands, missing finger, 1.5::too many fingers::, mutated hands, extra fingers, interlocked fingers, badly drawn hands and fingers, anatomically incorrect hands, extra digits, fewer digits, mutation, extra arms, extra legs, long neck, bad feet, very displeasing, undetailed eyes, multiple views, negative space, blank page, variant set, large variant set, halftone, screentone, artistic error, film grain, scan artifacts, jpeg artifacts, chromatic aberration, dithering, disorganized colors, lowres, worst quality, bad quality, cheesy, sloppiness, unfinished, Incomplete, colored inner hair',
         },
     },
     positivePrefix: 'best quality, very aesthetic, masterpiece, absurdres',
@@ -264,6 +344,13 @@ function getSettings() {
         s.onlyOnImageTag = true;
         if (!s.insertMode) s.insertMode = 'smart_paragraph';
         s.settingsVersion = 3;
+        try { ctx.saveSettingsDebounced?.(); } catch (_) {}
+    }
+    if ((Number(s.settingsVersion) || 1) < 4) {
+        for (const [k, v] of Object.entries(DEFAULT_SETTINGS.artistPresets)) {
+            if (!s.artistPresets[k]) s.artistPresets[k] = structuredClone(v);
+        }
+        s.settingsVersion = 4;
         try { ctx.saveSettingsDebounced?.(); } catch (_) {}
     }
     return s;
@@ -1389,15 +1476,28 @@ async function renderGalleryList() {
 function renderArtistSelector() {
     const s = getSettings();
     const sel = document.getElementById('gi_artist_select');
-    if (!sel) return;
-    sel.innerHTML = '';
-    Object.keys(s.artistPresets).forEach(name => {
-        const opt = document.createElement('option');
-        opt.value = name;
-        opt.textContent = name;
-        opt.selected = name === s.activeArtistName;
-        sel.appendChild(opt);
-    });
+    if (sel) {
+        sel.innerHTML = '';
+        Object.keys(s.artistPresets).forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            opt.selected = name === s.activeArtistName;
+            sel.appendChild(opt);
+        });
+    }
+    const sheetSel = document.getElementById('gi_sheet_artist_preset');
+    if (sheetSel) {
+        const prev = sheetSel.value || '__follow__';
+        sheetSel.innerHTML = '<option value="__follow__">跟随当前全局画风</option><option value="__none__">无额外画风（纯白底默认）</option>';
+        Object.keys(s.artistPresets).forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = `🎨 ${name}`;
+            sheetSel.appendChild(opt);
+        });
+        if (Array.from(sheetSel.options).some(o => o.value === prev)) sheetSel.value = prev;
+    }
 }
 
 let didAutoDedupeChars = false;
@@ -2169,11 +2269,26 @@ function bindSettingsUI() {
         const name = document.getElementById('gi_char_name').value.trim() || '新角色';
         const dna = document.getElementById('gi_char_dna').value.trim();
         const tpl = document.getElementById('gi_sheet_tpl').value;
+        const presetChoice = document.getElementById('gi_sheet_artist_preset')?.value || '__follow__';
         if (!dna) { notify('请先填写外貌 DNA 描述', 'warning'); return; }
         try {
+            const baseSettings = getSettings();
+            let sheetSettings = baseSettings;
+            if (presetChoice === '__none__') {
+                sheetSettings = { ...baseSettings, positivePrefix: '', positiveSuffix: '', _portraitIsolated: true };
+            } else if (presetChoice !== '__follow__' && baseSettings.artistPresets?.[presetChoice]) {
+                const chosen = baseSettings.artistPresets[presetChoice];
+                sheetSettings = {
+                    ...baseSettings,
+                    positivePrefix: chosen.prefix || '',
+                    positiveSuffix: '',
+                    negativePrompt: chosen.negative || baseSettings.negativePrompt,
+                    _portraitIsolated: true,
+                };
+            }
             const primaryRef = tempCharImages[0] || '';
             const res = await taskQueue.enqueue(`人设图:${name}`, (signal) =>
-                generateCharacterSheet({ settings: getSettings(), charName: name, dnaTags: dna, templateKey: tpl, existingCharRef: (primaryRef || tempOutfitImage) ? { name, imageDataUrl: primaryRef, outfitImageDataUrl: tempOutfitImage || '', refType: 'character&style', strength: 0.9, fidelity: 0.85 } : null, signal })
+                generateCharacterSheet({ settings: sheetSettings, charName: name, dnaTags: dna, templateKey: tpl, existingCharRef: (primaryRef || tempOutfitImage) ? { name, imageDataUrl: primaryRef, outfitImageDataUrl: tempOutfitImage || '', refType: 'character&style', strength: 0.9, fidelity: 0.85 } : null, signal })
             );
             tempCharImages.push(res.imageDataUrl);
             renderTempCharPreview();

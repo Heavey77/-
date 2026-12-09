@@ -575,3 +575,39 @@
     border-color: var(--gi-gold-bright);
     font-weight: 700;
 }
+
+/* Collapsible Studio Box (e.g. Sticker Pack Studio) */
+.gal-illust-root .gi-collapsible-studio {
+    padding: 0;
+    overflow: hidden;
+}
+.gal-illust-root .gi-collapsible-summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.85em;
+    font-weight: 700;
+    color: var(--gi-text);
+    background: var(--gi-bg-2);
+    user-select: none;
+}
+.gal-illust-root .gi-collapsible-summary::-webkit-details-marker { display: none; }
+.gal-illust-root .gi-collapsible-hint {
+    font-size: 0.82em;
+    font-weight: 500;
+    color: var(--gi-muted);
+    flex-shrink: 0;
+}
+.gal-illust-root .gi-collapsible-studio[open] .gi-collapsible-summary {
+    border-bottom: 1px solid var(--gi-border);
+}
+.gal-illust-root .gi-collapsible-studio[open] .gi-collapsible-hint {
+    transform: rotate(180deg);
+}
+.gal-illust-root .gi-collapsible-body {
+    padding: 8px 10px;
+}
