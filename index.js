@@ -701,6 +701,34 @@ function ensureInlineImageSlot(mesText, tagInfo) {
         if (!img.getAttribute('src') && !img.closest('.gal-illust-card')) img.remove();
     });
 
+    // 3. Direct-text fallback (e.g. user-sent pure <image>...</image> not wrapped in <p>)
+    if (shortKey.length >= 6) {
+        const directText = mesText.textContent || '';
+        if (directText.includes(shortKey) || /<image>|image###/i.test(directText)) {
+            const slot = document.createElement('div');
+            slot.className = 'gal-inline-slot';
+            const stripped = directText
+                .replace(/(?:<image>|&lt;image&gt;)[\s\S]*?(?:<\/image>|&lt;\/image&gt;)/gi, '')
+                .replace(/image###[\s\S]*?###/gi, '')
+                .replace(rawSnippet, '')
+                .trim();
+            if (!stripped) {
+                mesText.innerHTML = '';
+                mesText.appendChild(slot);
+            } else {
+                const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                mesText.innerHTML = mesText.innerHTML
+                    .replace(/(?:<image>|&lt;image&gt;)[\s\S]*?(?:<\/image>|&lt;\/image&gt;)/gi, '')
+                    .replace(/<img(?:\s[^>]*)?>\s*(?:image###[\s\S]*?###)?/gi, (m) => m.includes('src=') ? m : '')
+                    .replace(/image###[\s\S]*?###/gi, '')
+                    .replace(new RegExp(escRe(escapeHtml(rawSnippet)), 'g'), '')
+                    .replace(new RegExp(escRe(rawSnippet), 'g'), '');
+                mesText.appendChild(slot);
+            }
+            return slot;
+        }
+    }
+
     return null;
 }
 
@@ -2519,6 +2547,34 @@ jQuery(async () => {
             };
             if (event_types.MESSAGE_RECEIVED) {
                 eventSource.on(event_types.MESSAGE_RECEIVED, onNewAiReply);
+            }
+            // MESSAGE_SENT fires when user (or a card button like Xiaohongshu) sends a message containing <image>...</image>
+            const onUserMessageSent = (sentMesId) => {
+                const cur = getSettings();
+                if (!cur.enabled || !cur.autoGenerate) return;
+                const delayMs = Math.max(300, (Number(cur.autoDelaySec) || 0) * 1000);
+                setTimeout(async () => {
+                    const liveCtx = getCtx();
+                    const chat = liveCtx.chat || [];
+                    if (chat.length === 0) return;
+                    const targetId = (Number.isInteger(sentMesId) && sentMesId >= 0 && sentMesId < chat.length)
+                        ? sentMesId
+                        : chat.length - 1;
+                    // Strictly only auto-generate for the newest user message containing explicit <image>...</image>
+                    if (targetId !== chat.length - 1) return;
+                    const msg = chat[targetId];
+                    if (!msg || !msg.is_user || msg.is_system || !String(msg.mes || '').trim()) return;
+                    if (normalizeFloorIllust(msg.extra?.gal_illust)) return;
+                    const foundTags = extractImageTagsFromText(msg.mes || '');
+                    if (foundTags.length === 0) return;
+                    const dedupKey = `${liveCtx.chatId || ''}_${targetId}_${msg.send_date || ''}_${String(msg.mes).length}`;
+                    if (autoTriggeredKeys.has(dedupKey)) return;
+                    autoTriggeredKeys.add(dedupKey);
+                    await illustrateMessage(targetId, '', { silent: true, imageTag: foundTags[0] });
+                }, delayMs);
+            };
+            if (event_types.MESSAGE_SENT) {
+                eventSource.on(event_types.MESSAGE_SENT, onUserMessageSent);
             }
             eventSource.on(event_types.USER_MESSAGE_RENDERED, () => setTimeout(decorateAllMessages, 120));
             if (event_types.MESSAGE_UPDATED) eventSource.on(event_types.MESSAGE_UPDATED, () => setTimeout(decorateAllMessages, 150));
