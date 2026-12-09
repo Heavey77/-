@@ -408,16 +408,148 @@
 .gal-illust-root .gi-ref-primary { width: 100%; padding: 2px 0; border: none; border-top: 1px solid rgba(255,255,255,0.12); background: rgba(28, 20, 14, 0.85); color: #f4e6cc; font-size: 10px; cursor: pointer; text-align: center; }
 .gal-illust-root .gi-ref-item.is-primary .gi-ref-primary { background: #8c6230; color: #fff8e8; font-weight: 700; }
 
-/* 2-Level Character Card -> Character Folder Manager */
-.gal-illust-root .gi-card-folder { border: 1px solid rgba(168, 128, 72, 0.35); border-radius: 8px; background: rgba(0, 0, 0, 0.12); overflow: hidden; }
-.gal-illust-root .gi-card-folder > summary { list-style: none; cursor: pointer; padding: 7px 10px; font-weight: 700; font-size: 0.88em; display: flex; justify-content: space-between; align-items: center; background: rgba(168, 128, 72, 0.16); user-select: none; }
-.gal-illust-root .gi-card-folder > summary::-webkit-details-marker { display: none; }
-.gal-illust-root .gi-card-folder-body { padding: 6px; display: flex; flex-direction: column; gap: 6px; }
-.gal-illust-root .gi-char-folder { border: 1px solid rgba(168, 128, 72, 0.28); border-radius: 7px; background: rgba(0, 0, 0, 0.16); overflow: hidden; }
-.gal-illust-root .gi-char-folder > summary { list-style: none; cursor: pointer; padding: 6px 8px; display: flex; align-items: center; gap: 8px; user-select: none; }
-.gal-illust-root .gi-char-folder > summary::-webkit-details-marker { display: none; }
-.gal-illust-root .gi-char-folder-avatar { width: 34px; height: 44px; object-fit: cover; border-radius: 5px; flex-shrink: 0; background: rgba(0,0,0,0.3); }
-.gal-illust-root .gi-char-folder-body { padding: 8px; border-top: 1px dashed rgba(168, 128, 72, 0.25); display: flex; flex-direction: column; gap: 6px; }
-.gal-illust-root .gi-folder-badge { font-size: 0.78em; font-weight: 500; opacity: 0.8; padding: 1px 6px; border-radius: 10px; background: rgba(168, 128, 72, 0.22); }
-.gal-illust-root .gi-folder-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.gal-illust-root .gi-folder-actions button { padding: 2px 7px; font-size: 0.78em; }
+/* 2-Level Folder Manager (Theme-harmonized, clean mobile card layout) */
+.gal-illust-root .gi-folder-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.gal-illust-root .gi-folder-toolbar-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.gal-illust-root .gi-folder-toolbar-btns button { padding: 3px 8px; font-size: 0.76em; border-radius: 6px; }
+
+.gal-illust-root .gi-card-folder {
+    border: 1px solid rgba(168, 128, 72, 0.34);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #f7f1e3) 72%, transparent);
+    overflow: hidden;
+    margin-bottom: 8px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+.gal-illust-root .gi-card-folder-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 10px;
+    background: rgba(168, 128, 72, 0.13);
+    border-bottom: 1px solid rgba(168, 128, 72, 0.18);
+    cursor: pointer;
+    user-select: none;
+}
+.gal-illust-root .gi-card-folder-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    font-size: 0.88em;
+    min-width: 0;
+    flex: 1;
+}
+.gal-illust-root .gi-card-folder-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.gal-illust-root .gi-card-folder-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.gal-illust-root .gi-card-folder-btns button {
+    padding: 2px 7px;
+    font-size: 0.74em;
+    border-radius: 5px;
+}
+.gal-illust-root .gi-card-folder-body {
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.gal-illust-root .gi-card-folder.is-collapsed .gi-card-folder-body { display: none; }
+.gal-illust-root .gi-card-folder-chevron { font-size: 0.75em; opacity: 0.75; transition: transform 0.15s ease; }
+.gal-illust-root .gi-card-folder.is-collapsed .gi-card-folder-chevron { transform: rotate(-90deg); }
+
+.gal-illust-root .gi-char-folder {
+    border: 1px solid rgba(168, 128, 72, 0.24);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #fffdf8) 88%, transparent);
+    overflow: hidden;
+}
+.gal-illust-root .gi-char-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    cursor: pointer;
+    user-select: none;
+}
+.gal-illust-root .gi-char-folder-avatar {
+    width: 38px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 6px;
+    flex-shrink: 0;
+    border: 1px solid rgba(168, 128, 72, 0.25);
+    background: rgba(168, 128, 72, 0.08);
+}
+.gal-illust-root .gi-char-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+}
+.gal-illust-root .gi-char-row-actions button {
+    padding: 3px 6px;
+    font-size: 0.78em;
+    border-radius: 5px;
+    min-width: 26px;
+}
+.gal-illust-root .gi-char-folder-body {
+    padding: 8px;
+    border-top: 1px dashed rgba(168, 128, 72, 0.24);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.gal-illust-root .gi-char-folder.is-collapsed .gi-char-folder-body { display: none; }
+.gal-illust-root .gi-folder-badge {
+    font-size: 0.74em;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 10px;
+    background: rgba(168, 128, 72, 0.18);
+    white-space: nowrap;
+}
+.gal-illust-root .gi-folder-badge.is-cur {
+    background: rgba(180, 122, 42, 0.28);
+    border: 1px solid rgba(180, 122, 42, 0.45);
+}
+.gal-illust-root .gi-folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.gal-illust-root .gi-folder-actions button { padding: 3px 8px; font-size: 0.78em; }
+.gal-illust-root .gi-char-move-select { width: auto; max-width: 150px; font-size: 0.78em; padding: 2px 6px; }
+.gal-illust-root .gi-btn-danger { color: #c44536 !important; border-color: rgba(196, 69, 54, 0.42) !important; }
+
+/* 20 Universal Sticker Expression Chips */
+.gal-illust-root .gi-sticker-preset-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 4px;
+}
+.gal-illust-root .gi-sticker-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 8px;
+    border-radius: 14px;
+    font-size: 0.78em;
+    border: 1px solid rgba(168, 128, 72, 0.34);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #fffdf8) 78%, transparent);
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.12s ease;
+}
+.gal-illust-root .gi-sticker-chip.is-selected {
+    background: rgba(180, 122, 42, 0.28);
+    border-color: #b47a2a;
+    font-weight: 700;
+    box-shadow: 0 0 0 1px rgba(180, 122, 42, 0.35);
+}

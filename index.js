@@ -15,6 +15,8 @@ import {
     getAllCharacters,
     saveCharacter,
     deleteCharacter,
+    dedupeCharactersByName,
+    deleteFolderCharacters,
     matchCharactersForScene,
     readImageFileAsDataUrl,
 } from './lib/characterStore.js';
@@ -43,6 +45,7 @@ import { expandPromptMacros, parseNaiColumns, extractImageTagsFromText, parseInl
 import { generateImageByProvider, testProviderConnection, fetchModelsForProvider } from './lib/providers.js';
 import { persistImageToSillyTavern } from './lib/imageStorage.js';
 import {
+    COMMON_STICKER_EXPRESSIONS,
     generateCharacterSheet,
     generateStandaloneOutfit,
     generateCharacterStickers,
@@ -61,6 +64,7 @@ const DEFAULT_SETTINGS = {
     onlyOnImageTag: true,
     autoInjectImagePrompt: true,
     autoNewCharPortrait: false,
+    charFolders: [],
     portraitProvider: 'same',
     portraitModel: '',
     portraitTemplate: 'portrait',
@@ -191,7 +195,44 @@ function getCtx() {
 
 function getCurrentCharCardName() {
     const ctx = getCtx();
-    return ctx?.name2 || ctx?.characters?.[ctx?.characterId]?.name || '未分组';
+    const byCharId = (ctx?.characterId !== undefined && ctx?.characterId !== null)
+        ? (ctx?.characters?.[ctx.characterId]?.name || ctx?.characters?.[Number(ctx.characterId)]?.name)
+        : '';
+    if (byCharId && String(byCharId).trim()) return String(byCharId).trim();
+    if (ctx?.groupId && Array.isArray(ctx?.groups)) {
+        const grp = ctx.groups.find(g => String(g.id) === String(ctx.groupId));
+        if (grp?.name && String(grp.name).trim()) return String(grp.name).trim();
+    }
+    const n2 = String(ctx?.name2 || '').trim();
+    if (n2 && n2 !== 'SillyTavern System' && n2 !== 'System') return n2;
+    const firstAi = (ctx?.chat || []).find(m => m && !m.is_user && !m.is_system && m.name && m.name !== 'SillyTavern System');
+    if (firstAi?.name) return String(firstAi.name).trim();
+    return '未分组';
+}
+
+function getAllCharFolderNames(chars = []) {
+    const s = getSettings();
+    const curCard = getCurrentCharCardName();
+    const set = new Set();
+    if (curCard && curCard !== '未分组') set.add(curCard);
+    if (Array.isArray(s.charFolders)) {
+        s.charFolders.map(x => String(x || '').trim()).filter(Boolean).forEach(x => set.add(x));
+    }
+    chars.forEach(c => {
+        const f = String(c.charCard || '').trim() || '未分组';
+        set.add(f);
+    });
+    const list = Array.from(set);
+    list.sort((a, b) => {
+        if (a === curCard) return -1;
+        if (b === curCard) return 1;
+        if (a === '通用') return -1;
+        if (b === '通用') return 1;
+        if (a === '未分组') return 1;
+        if (b === '未分组') return -1;
+        return a.localeCompare(b, 'zh-CN');
+    });
+    return list;
 }
 
 function getSettings() {
@@ -1359,12 +1400,62 @@ function renderArtistSelector() {
     });
 }
 
+let didAutoDedupeChars = false;
+const collapsedFolders = new Set();
+const selectedStickerPresetIds = new Set();
+
+function renderStickerPresetChips() {
+    const box = document.getElementById('gi_sticker_presets_box');
+    const countEl = document.getElementById('gi_sticker_preset_count');
+    if (!box) return;
+    box.innerHTML = '';
+    COMMON_STICKER_EXPRESSIONS.forEach((item) => {
+        const active = selectedStickerPresetIds.has(item.id);
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `gi-sticker-chip${active ? ' is-selected' : ''}`;
+        chip.title = item.tags;
+        chip.textContent = `${item.emoji} ${item.label}`;
+        chip.addEventListener('click', () => {
+            if (selectedStickerPresetIds.has(item.id)) selectedStickerPresetIds.delete(item.id);
+            else selectedStickerPresetIds.add(item.id);
+            syncStickerEmotionFromPresets();
+            renderStickerPresetChips();
+        });
+        box.appendChild(chip);
+    });
+    if (countEl) countEl.textContent = `已选 ${selectedStickerPresetIds.size}`;
+}
+
+function syncStickerEmotionFromPresets() {
+    const input = document.getElementById('gi_sticker_emotion');
+    if (!input) return;
+    const tags = COMMON_STICKER_EXPRESSIONS
+        .filter(item => selectedStickerPresetIds.has(item.id))
+        .map(item => item.tags);
+    input.value = tags.join(', ');
+}
+
 async function renderCharacterList() {
+    if (!didAutoDedupeChars) {
+        didAutoDedupeChars = true;
+        try {
+            const res = await dedupeCharactersByName();
+            if (res.removedCount > 0) {
+                console.log(`[GalIllust] Auto-merged ${res.mergedGroups} duplicate character names (${res.removedCount} duplicates removed).`);
+            }
+        } catch (err) {
+            console.warn('[GalIllust] Auto-dedupe skipped:', err);
+        }
+    }
+
     const listEl = document.getElementById('gi_char_list');
     const stickerSel = document.getElementById('gi_sticker_char');
     const folderFilterEl = document.getElementById('gi_char_folder_filter');
+    const editorFolderSel = document.getElementById('gi_char_card_select');
     const chars = await getAllCharacters();
     const curCard = getCurrentCharCardName();
+    const folderNames = getAllCharFolderNames(chars);
 
     if (stickerSel) {
         const prevVal = stickerSel.value;
@@ -1379,23 +1470,20 @@ async function renderCharacterList() {
         if (prevVal && chars.some(c => c.id === prevVal)) stickerSel.value = prevVal;
     }
 
-    // Populate character-card folder filter
-    const folderNames = Array.from(new Set(chars.map(c => (c.charCard || '未分组').trim() || '未分组')));
-    folderNames.sort((a, b) => {
-        if (a === curCard) return -1;
-        if (b === curCard) return 1;
-        if (a === '通用') return -1;
-        if (b === '通用') return 1;
-        return a.localeCompare(b, 'zh-CN');
-    });
+    if (editorFolderSel) {
+        const curInputVal = document.getElementById('gi_char_card')?.value?.trim() || '';
+        editorFolderSel.innerHTML = '<option value="">选择已有分组...</option>' +
+            folderNames.map(fn => `<option value="${escapeHtml(fn)}">${escapeHtml(fn)}${fn === curCard ? ' ★' : ''}</option>`).join('');
+        if (curInputVal && folderNames.includes(curInputVal)) editorFolderSel.value = curInputVal;
+    }
 
     let activeFolder = 'all';
     if (folderFilterEl) {
         const prevFolder = folderFilterEl.value || 'all';
-        folderFilterEl.innerHTML = `<option value="all">全部角色卡 (${chars.length})</option>` +
+        folderFilterEl.innerHTML = `<option value="all">全部分组（共 ${chars.length} 位人设）</option>` +
             folderNames.map(fn => {
                 const cnt = chars.filter(c => ((c.charCard || '未分组').trim() || '未分组') === fn).length;
-                const tag = fn === curCard ? ' ★当前' : '';
+                const tag = fn === curCard ? ' ★当前卡' : '';
                 return `<option value="${escapeHtml(fn)}">📁 ${escapeHtml(fn)}${tag} (${cnt})</option>`;
             }).join('');
         if (prevFolder === 'all' || folderNames.includes(prevFolder)) {
@@ -1405,43 +1493,101 @@ async function renderCharacterList() {
     }
 
     if (!listEl) return;
-    if (chars.length === 0) { listEl.innerHTML = '<div class="gal-hint">还没有保存任何角色人设图。</div>'; return; }
+    if (folderNames.length === 0 && chars.length === 0) {
+        listEl.innerHTML = '<div class="gal-hint">还没有保存任何角色人设，点击上方「➕ 新建分组」或保存第一个角色开始使用。</div>';
+        return;
+    }
     listEl.innerHTML = '';
 
     const visibleFolders = activeFolder === 'all' ? folderNames : folderNames.filter(fn => fn === activeFolder);
     visibleFolders.forEach((folderName) => {
         const groupChars = chars.filter(c => ((c.charCard || '未分组').trim() || '未分组') === folderName);
-        if (groupChars.length === 0) return;
+        const isCurrent = folderName === curCard && folderName !== '未分组';
+        const isCollapsed = collapsedFolders.has(folderName);
 
-        const cardFolder = document.createElement('details');
-        cardFolder.className = 'gi-card-folder';
-        if (folderName === curCard || visibleFolders.length === 1 || activeFolder !== 'all') {
-            cardFolder.open = true;
-        }
-
-        const isCurrentBadge = folderName === curCard ? ' <span class="gi-folder-badge">当前角色卡</span>' : '';
+        const cardFolder = document.createElement('div');
+        cardFolder.className = `gi-card-folder${isCollapsed ? ' is-collapsed' : ''}`;
         cardFolder.innerHTML = `
-            <summary>
-                <span>📁 ${escapeHtml(folderName)}${isCurrentBadge}</span>
-                <span class="gi-folder-badge">${groupChars.length} 个人设文件夹</span>
-            </summary>
+            <div class="gi-card-folder-header">
+                <div class="gi-card-folder-title">
+                    <span class="gi-card-folder-chevron">▾</span>
+                    <span>📁</span>
+                    <span class="gi-card-folder-name" title="${escapeHtml(folderName)}">${escapeHtml(folderName)}</span>
+                    ${isCurrent ? '<span class="gi-folder-badge is-cur">当前卡</span>' : ''}
+                    <span class="gi-folder-badge">${groupChars.length} 人</span>
+                </div>
+                <div class="gi-card-folder-btns">
+                    <button type="button" class="menu_button gi-f-add" title="在此分组下新增人设">➕ 添人设</button>
+                    ${folderName !== '未分组' ? '<button type="button" class="menu_button gi-btn-danger gi-f-del" title="删除此分组">删分组</button>' : ''}
+                </div>
+            </div>
             <div class="gi-card-folder-body"></div>
         `;
+
+        const headerEl = cardFolder.querySelector('.gi-card-folder-header');
+        headerEl.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            if (collapsedFolders.has(folderName)) collapsedFolders.delete(folderName);
+            else collapsedFolders.add(folderName);
+            cardFolder.classList.toggle('is-collapsed', collapsedFolders.has(folderName));
+        });
+
+        cardFolder.querySelector('.gi-f-add').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cardInput = document.getElementById('gi_char_card');
+            if (cardInput) cardInput.value = folderName;
+            if (editorFolderSel) editorFolderSel.value = folderName;
+            document.getElementById('gi_char_name')?.focus();
+            document.querySelector('.gal-char-editor')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            notify(`已选中分组「${folderName}」，可在上方填写或生成人设并保存`, 'info');
+        });
+
+        cardFolder.querySelector('.gi-f-del')?.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const msg = groupChars.length > 0
+                ? `确定删除分组「${folderName}」吗？
+
+点击「确定」将删除此分组，并将里面的 ${groupChars.length} 位人设安全移至「未分组」（不会丢失立绘）。`
+                : `确定删除空分组「${folderName}」吗？`;
+            if (!window.confirm(msg)) return;
+            const s = getSettings();
+            s.charFolders = (s.charFolders || []).filter(f => f !== folderName);
+            saveSettings();
+            if (groupChars.length > 0) {
+                await deleteFolderCharacters(folderName, { deleteChars: false });
+            }
+            if (folderFilterEl && folderFilterEl.value === folderName) folderFilterEl.value = 'all';
+            await renderCharacterList();
+            notify(`已删除分组「${folderName}」`, 'info');
+        });
+
         const bodyEl = cardFolder.querySelector('.gi-card-folder-body');
+        if (groupChars.length === 0) {
+            bodyEl.innerHTML = '<div class="gal-hint" style="margin:0;font-size:0.78em;">此分组暂无人设，可点右上角「➕ 添人设」或从其他分组把角色移入这里。</div>';
+        }
 
         groupChars.forEach((c) => {
             const isPinned = pinnedCharIds.includes(c.id);
             const refs = Array.isArray(c.refImages) && c.refImages.length ? c.refImages : (c.imageDataUrl ? [c.imageDataUrl] : []);
-            const charFolder = document.createElement('details');
-            charFolder.className = 'gi-char-folder';
+            const charFolder = document.createElement('div');
+            charFolder.className = 'gi-char-folder is-collapsed';
+
+            const moveOptions = folderNames
+                .map(fn => `<option value="${escapeHtml(fn)}" ${fn === folderName ? 'selected' : ''}>📁 ${escapeHtml(fn)}${fn === curCard ? ' ★' : ''}</option>`)
+                .join('');
+
             charFolder.innerHTML = `
-                <summary>
+                <div class="gi-char-row">
                     <img class="gi-char-folder-avatar" src="${escapeHtml(sanitizeImageSrc(refs[0] || ''))}" alt="${escapeHtml(c.name)}" />
                     <div class="gal-char-meta">
-                        <div class="gal-char-title">📂 ${escapeHtml(c.name)} ${isPinned ? '📌' : ''} ${c.outfitImageDataUrl ? '👗' : ''}</div>
+                        <div class="gal-char-title">${escapeHtml(c.name)} ${isPinned ? '📌' : ''} ${c.outfitImageDataUrl ? '👗' : ''}</div>
                         <div class="gal-char-sub">${refs.length} 张参考图 · ${escapeHtml(c.refType || 'character&style')} · 强度 ${c.strength}</div>
                     </div>
-                </summary>
+                    <div class="gi-char-row-actions">
+                        <button type="button" class="menu_button gi-c-edit" title="编辑人设">✏️</button>
+                        <button type="button" class="menu_button gi-btn-danger gi-c-del" title="删除人设">🗑️</button>
+                    </div>
+                </div>
                 <div class="gi-char-folder-body">
                     <div class="gal-char-sub" style="white-space:normal;">${escapeHtml(c.dnaTags || '无 DNA 标签')}</div>
                     <div class="gi-ref-grid gi-folder-refs">
@@ -1461,14 +1607,20 @@ async function renderCharacterList() {
                     </div>
                     <div class="gi-folder-actions">
                         <button type="button" class="menu_button gi-c-pin">${isPinned ? '取消固定' : '📌 固定'}</button>
-                        <button type="button" class="menu_button gi-c-edit">✏️ 编辑</button>
-                        ${folderName !== curCard ? `<button type="button" class="menu_button gi-c-move-cur" title="归入当前角色卡文件夹">📁 移至当前卡</button>` : ''}
-                        <button type="button" class="menu_button gi-c-del">🗑️ 删除人设</button>
+                        <select class="text_pole gi-char-move-select" title="移动到其他分组">
+                            ${moveOptions}
+                            <option value="__new__">➕ 移至新分组...</option>
+                        </select>
+                        ${(curCard !== '未分组' && folderName !== curCard) ? `<button type="button" class="menu_button gi-c-move-cur">📌 归入当前卡</button>` : ''}
                     </div>
                 </div>
             `;
 
-            // Bind per-image actions right inside the character's folder
+            charFolder.querySelector('.gi-char-row').addEventListener('click', (e) => {
+                if (e.target.closest('button')) return;
+                charFolder.classList.toggle('is-collapsed');
+            });
+
             charFolder.querySelectorAll('.gi-folder-refs .gi-ref-item').forEach((itemEl) => {
                 if (itemEl.dataset.isOutfit === '1') {
                     itemEl.querySelector('img')?.addEventListener('click', () => {
@@ -1483,9 +1635,9 @@ async function renderCharacterList() {
                 itemEl.querySelector('.gi-ref-del')?.addEventListener('click', async (e) => {
                     e.stopPropagation();
                     const nextRefs = refs.filter((_, i) => i !== rIdx);
-                    await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '' });
+                    await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '', _replaceRefs: true, _explicitFolder: true });
                     await renderCharacterList();
-                    notify(`已从「${c.name}」文件夹删除 1 张图`, 'info');
+                    notify(`已从「${c.name}」删除 1 张参考图`, 'info');
                 });
                 itemEl.querySelector('.gi-ref-primary')?.addEventListener('click', async (e) => {
                     e.stopPropagation();
@@ -1493,7 +1645,7 @@ async function renderCharacterList() {
                     const nextRefs = [...refs];
                     const [picked] = nextRefs.splice(rIdx, 1);
                     nextRefs.unshift(picked);
-                    await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '' });
+                    await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '', _replaceRefs: true, _explicitFolder: true });
                     await renderCharacterList();
                     notify(`已将「${c.name}」的第 ${rIdx + 1} 张图设为主参考图`, 'success');
                 });
@@ -1503,14 +1655,37 @@ async function renderCharacterList() {
                 pinnedCharIds = isPinned ? pinnedCharIds.filter(id => id !== c.id) : [...pinnedCharIds, c.id];
                 renderCharacterList();
             });
-            charFolder.querySelector('.gi-c-move-cur')?.addEventListener('click', async () => {
-                await saveCharacter({ ...c, charCard: curCard });
+
+            charFolder.querySelector('.gi-char-move-select').addEventListener('change', async (e) => {
+                let targetFolder = e.target.value;
+                if (targetFolder === '__new__') {
+                    const created = await promptTextInput('请输入新分组名称：', curCard !== '未分组' ? curCard : '');
+                    if (!created || !created.trim()) {
+                        e.target.value = folderName;
+                        return;
+                    }
+                    targetFolder = created.trim();
+                    const s = getSettings();
+                    if (!Array.isArray(s.charFolders)) s.charFolders = [];
+                    if (!s.charFolders.includes(targetFolder)) { s.charFolders.push(targetFolder); saveSettings(); }
+                }
+                if (targetFolder === folderName) return;
+                await saveCharacter({ ...c, charCard: targetFolder, _replaceRefs: true, _explicitFolder: true });
                 await renderCharacterList();
-                notify(`已将「${c.name}」移至「${curCard}」文件夹`, 'success');
+                notify(`已将「${c.name}」移至「${targetFolder}」`, 'success');
             });
-            charFolder.querySelector('.gi-c-edit').addEventListener('click', () => {
+
+            charFolder.querySelector('.gi-c-move-cur')?.addEventListener('click', async () => {
+                await saveCharacter({ ...c, charCard: curCard, _replaceRefs: true, _explicitFolder: true });
+                await renderCharacterList();
+                notify(`已将「${c.name}」归入当前角色卡「${curCard}」`, 'success');
+            });
+
+            charFolder.querySelector('.gi-c-edit').addEventListener('click', (e) => {
+                e.stopPropagation();
                 document.getElementById('gi_char_id').value = c.id;
                 document.getElementById('gi_char_card').value = c.charCard || curCard;
+                if (editorFolderSel && folderNames.includes(c.charCard || curCard)) editorFolderSel.value = c.charCard || curCard;
                 document.getElementById('gi_char_name').value = c.name;
                 document.getElementById('gi_char_aliases').value = (c.aliases || []).join(', ');
                 document.getElementById('gi_char_dna').value = c.dnaTags || '';
@@ -1522,12 +1697,17 @@ async function renderCharacterList() {
                 tempStickers = Array.isArray(c.stickers) ? [...c.stickers] : [];
                 renderTempCharPreview();
                 document.getElementById('gi_char_outfit_preview').innerHTML = tempOutfitImage ? `<img src="${escapeHtml(sanitizeImageSrc(tempOutfitImage))}" />` : '';
+                document.querySelector('.gal-char-editor')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 notify(`已载入「${c.name}」到上方编辑区`, 'info');
             });
-            charFolder.querySelector('.gi-c-del').addEventListener('click', async () => {
+
+            charFolder.querySelector('.gi-c-del').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                if (!window.confirm(`确定彻底删除人设「${c.name}」（含 ${refs.length} 张参考图）吗？`)) return;
                 await deleteCharacter(c.id);
                 pinnedCharIds = pinnedCharIds.filter(id => id !== c.id);
-                renderCharacterList();
+                await renderCharacterList();
+                notify(`已删除人设「${c.name}」`, 'info');
             });
 
             bodyEl.appendChild(charFolder);
@@ -2085,15 +2265,88 @@ function bindSettingsUI() {
         const name = document.getElementById('gi_char_name').value.trim();
         if (!name) { notify('请填写角色名', 'warning'); return; }
         const cardFolderVal = (document.getElementById('gi_char_card')?.value || '').trim() || getCurrentCharCardName();
-        await saveCharacter({ id: document.getElementById('gi_char_id').value || undefined, charCard: cardFolderVal, name, aliases: document.getElementById('gi_char_aliases').value, dnaTags: document.getElementById('gi_char_dna').value, refType: document.getElementById('gi_char_reftype').value, strength: Number(document.getElementById('gi_char_strength').value), fidelity: Number(document.getElementById('gi_char_fidelity').value), refImages: [...tempCharImages], imageDataUrl: tempCharImages[0] || '', outfitImageDataUrl: tempOutfitImage, stickers: tempStickers });
+        const editingId = document.getElementById('gi_char_id').value || undefined;
+        await saveCharacter({
+            id: editingId,
+            charCard: cardFolderVal,
+            name,
+            aliases: document.getElementById('gi_char_aliases').value,
+            dnaTags: document.getElementById('gi_char_dna').value,
+            refType: document.getElementById('gi_char_reftype').value,
+            strength: Number(document.getElementById('gi_char_strength').value),
+            fidelity: Number(document.getElementById('gi_char_fidelity').value),
+            refImages: [...tempCharImages],
+            imageDataUrl: tempCharImages[0] || '',
+            outfitImageDataUrl: tempOutfitImage,
+            stickers: tempStickers,
+            _replaceRefs: Boolean(editingId),
+            _explicitFolder: true,
+        });
+        if (cardFolderVal && cardFolderVal !== '未分组') {
+            if (!Array.isArray(s.charFolders)) s.charFolders = [];
+            if (!s.charFolders.includes(cardFolderVal)) { s.charFolders.push(cardFolderVal); saveSettings(); }
+        }
         await renderCharacterList();
-        notify(`角色「${name}」已保存`, 'success');
+        notify(`角色「${name}」已保存至「${cardFolderVal}」`, 'success');
     });
     document.getElementById('gi_char_use_cur_card_btn')?.addEventListener('click', () => {
+        const cur = getCurrentCharCardName();
         const el = document.getElementById('gi_char_card');
-        if (el) el.value = getCurrentCharCardName();
+        if (el) el.value = cur;
+        const sel = document.getElementById('gi_char_card_select');
+        if (sel && Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
+    });
+    document.getElementById('gi_char_card_select')?.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val) {
+            const el = document.getElementById('gi_char_card');
+            if (el) el.value = val;
+        }
+    });
+    document.getElementById('gi_char_new_folder_btn')?.addEventListener('click', async () => {
+        const name = await promptTextInput('请输入新分组名称（例如角色卡名或「通用」）：', '');
+        if (!name || !name.trim()) return;
+        const clean = name.trim();
+        if (!Array.isArray(s.charFolders)) s.charFolders = [];
+        if (!s.charFolders.includes(clean)) { s.charFolders.push(clean); saveSettings(); }
+        collapsedFolders.delete(clean);
+        await renderCharacterList();
+        notify(`已新建分组「${clean}」`, 'success');
+    });
+    document.getElementById('gi_char_bind_cur_card_btn')?.addEventListener('click', async () => {
+        const cur = getCurrentCharCardName();
+        if (!cur || cur === '未分组') { notify('当前未打开具体角色卡，请先进入某个角色聊天', 'warning'); return; }
+        if (!Array.isArray(s.charFolders)) s.charFolders = [];
+        if (!s.charFolders.includes(cur)) { s.charFolders.push(cur); saveSettings(); }
+        collapsedFolders.delete(cur);
+        const filterEl = document.getElementById('gi_char_folder_filter');
+        if (filterEl) filterEl.value = 'all';
+        await renderCharacterList();
+        notify(`已绑定并置顶当前角色卡分组「${cur}」`, 'success');
+    });
+    document.getElementById('gi_char_dedupe_btn')?.addEventListener('click', async () => {
+        const res = await dedupeCharactersByName();
+        await renderCharacterList();
+        if (res.removedCount > 0) notify(`已合并 ${res.mergedGroups} 组同名角色（清理 ${res.removedCount} 个重复条目，所有参考图已保留）`, 'success');
+        else notify('当前没有同名重复人设', 'info');
     });
     document.getElementById('gi_char_folder_filter')?.addEventListener('change', () => renderCharacterList());
+
+    // 20 Universal Sticker Expression Preset Controls
+    const pickRandomStickerPresets = (count) => {
+        selectedStickerPresetIds.clear();
+        const pool = [...COMMON_STICKER_EXPRESSIONS].sort(() => Math.random() - 0.5);
+        pool.slice(0, count).forEach(it => selectedStickerPresetIds.add(it.id));
+        syncStickerEmotionFromPresets();
+        renderStickerPresetChips();
+    };
+    document.getElementById('gi_sticker_rand9_btn')?.addEventListener('click', () => pickRandomStickerPresets(9));
+    document.getElementById('gi_sticker_rand4_btn')?.addEventListener('click', () => pickRandomStickerPresets(4));
+    document.getElementById('gi_sticker_clear_btn')?.addEventListener('click', () => {
+        selectedStickerPresetIds.clear();
+        syncStickerEmotionFromPresets();
+        renderStickerPresetChips();
+    });
     document.getElementById('gi_char_reset_btn')?.addEventListener('click', () => { ['gi_char_id', 'gi_char_card', 'gi_char_name', 'gi_char_aliases', 'gi_char_dna', 'gi_char_file', 'gi_char_outfit_file'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); tempCharImages = []; tempOutfitImage = ''; renderTempCharPreview(); document.getElementById('gi_char_outfit_preview').innerHTML = ''; });
     document.getElementById('gi_char_export_btn')?.addEventListener('click', async () => downloadJsonFile(`galillust_chars_${Date.now()}.json`, { characters: await getAllCharacters() }));
     document.getElementById('gi_char_import_btn')?.addEventListener('click', () => document.getElementById('gi_char_import_file')?.click());
@@ -2158,6 +2411,7 @@ function bindSettingsUI() {
     document.getElementById('gi_generate_latest_btn')?.addEventListener('click', () => illustrateMessage());
 
     renderArtistSelector();
+    renderStickerPresetChips();
     renderCharacterList();
     renderWardrobeList();
     renderGalleryList();

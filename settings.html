@@ -184,11 +184,16 @@
                 <div class="gal-char-editor">
                     <input type="hidden" id="gi_char_id" />
                     <div class="gal-field">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <label for="gi_char_card">📁 所属角色卡文件夹（留空自动归入当前角色卡，可填「通用」跨卡共享）</label>
-                            <button type="button" id="gi_char_use_cur_card_btn" class="menu_button" style="font-size:0.76em;padding:2px 6px;">填入当前卡</button>
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                            <label for="gi_char_card">📁 所属分组 / 角色卡（留空自动绑定当前卡）</label>
+                            <button type="button" id="gi_char_use_cur_card_btn" class="menu_button" style="font-size:0.75em;padding:2px 7px;">填入当前卡</button>
                         </div>
-                        <input type="text" id="gi_char_card" class="text_pole" placeholder="自动识别当前角色卡名" />
+                        <div style="display:flex;gap:4px;align-items:center;">
+                            <select id="gi_char_card_select" class="text_pole" style="max-width:44%;font-size:0.86em;">
+                                <option value="">选择已有分组...</option>
+                            </select>
+                            <input type="text" id="gi_char_card" class="text_pole" style="flex:1;min-width:0;" placeholder="自动识别当前角色卡名" />
+                        </div>
                     </div>
                     <div class="gal-grid-2">
                         <div class="gal-field"><label for="gi_char_name">角色名（与表格「姓名」一致）</label><input type="text" id="gi_char_name" class="text_pole" placeholder="例如：林悠" /></div>
@@ -287,7 +292,18 @@
                             </select>
                         </div>
                     </div>
-                    <div class="gal-field"><label for="gi_sticker_emotion">自定义表情补充（可选）</label><input type="text" id="gi_sticker_emotion" class="text_pole" placeholder="如：wink, holding coffee" /></div>
+                    <div class="gal-field">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
+                            <label>🎭 20 个通用表情词（点击拉取/取消）<span id="gi_sticker_preset_count" class="gi-folder-badge" style="margin-left:4px;">已选 0</span></label>
+                            <div style="display:flex;gap:4px;">
+                                <button type="button" id="gi_sticker_rand9_btn" class="menu_button" style="font-size:0.75em;padding:2px 6px;">🎲 抽9个</button>
+                                <button type="button" id="gi_sticker_rand4_btn" class="menu_button" style="font-size:0.75em;padding:2px 6px;">🎲 抽4个</button>
+                                <button type="button" id="gi_sticker_clear_btn" class="menu_button" style="font-size:0.75em;padding:2px 6px;">清空</button>
+                            </div>
+                        </div>
+                        <div id="gi_sticker_presets_box" class="gi-sticker-preset-grid"></div>
+                    </div>
+                    <div class="gal-field"><label for="gi_sticker_emotion">已拉取 / 自定义表情提示词（可直接微调）</label><textarea id="gi_sticker_emotion" class="text_pole" rows="2" placeholder="点击上方表情词自动拉取，或手动输入英文如：wink, holding coffee"></textarea></div>
                     <div class="gal-actions">
                         <button type="button" id="gi_gen_sticker_btn" class="menu_button">🎨 生成角色表情包</button>
                         <button type="button" id="gi_slice_sticker_btn" class="menu_button" style="display:none;">✂️ 一键切分并保存单张</button>
@@ -296,10 +312,17 @@
                 </div>
 
                 <div class="gal-studio-box" style="margin-top:8px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
-                        <div class="gal-studio-title" style="margin:0;">🗂️ 角色卡人设文件夹管理</div>
-                        <select id="gi_char_folder_filter" class="text_pole" style="width:auto;max-width:155px;font-size:0.82em;">
-                            <option value="all">全部角色卡</option>
+                    <div class="gi-folder-toolbar">
+                        <div class="gal-studio-title" style="margin:0;">🗂️ 角色卡分组与人设管理</div>
+                        <div class="gi-folder-toolbar-btns">
+                            <button type="button" id="gi_char_new_folder_btn" class="menu_button" title="新建自定义分组">➕ 新建分组</button>
+                            <button type="button" id="gi_char_bind_cur_card_btn" class="menu_button" title="为当前角色卡建立专属分组">📌 绑定当前卡</button>
+                            <button type="button" id="gi_char_dedupe_btn" class="menu_button" title="将同名重复人设合并为同一个文件夹">🧹 合并同名</button>
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
+                        <select id="gi_char_folder_filter" class="text_pole" style="flex:1;font-size:0.84em;">
+                            <option value="all">全部分组</option>
                         </select>
                     </div>
                     <div id="gi_char_list" class="gal-char-list" style="margin-top:4px;"></div>
