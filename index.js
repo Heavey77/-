@@ -39,7 +39,7 @@ import {
     synthesizeScenePrompt,
     detectNewCharactersFromStory,
 } from './lib/promptEngine.js';
-import { expandPromptMacros, parseNaiColumns, extractImageTagsFromText, parseInlineImageTag } from './lib/promptSyntax.js';
+import { expandPromptMacros, parseNaiColumns, extractImageTagsFromText, parseInlineImageTag } from './lib/promptSyntax.js?v=20261209-inline-image-fix';
 import { generateImageByProvider, testProviderConnection, fetchModelsForProvider } from './lib/providers.js';
 import { persistImageToSillyTavern } from './lib/imageStorage.js';
 import {
