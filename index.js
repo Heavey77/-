@@ -39,7 +39,7 @@ import {
     synthesizeScenePrompt,
     detectNewCharactersFromStory,
 } from './lib/promptEngine.js';
-import { expandPromptMacros, parseNaiColumns } from './lib/promptSyntax.js';
+import { expandPromptMacros, parseNaiColumns, extractImageTagsFromText, parseInlineImageTag } from './lib/promptSyntax.js';
 import { generateImageByProvider, testProviderConnection, fetchModelsForProvider } from './lib/providers.js';
 import { persistImageToSillyTavern } from './lib/imageStorage.js';
 import {
@@ -58,6 +58,8 @@ const DEFAULT_SETTINGS = {
     enabled: true,
     fabEnabled: false,
     autoGenerate: true,
+    onlyOnImageTag: true,
+    autoInjectImagePrompt: true,
     autoNewCharPortrait: false,
     portraitProvider: 'same',
     portraitModel: '',
@@ -74,7 +76,7 @@ const DEFAULT_SETTINGS = {
     previewBeforeGen: false,
     insertMode: 'smart_paragraph',
     directorMode: 'normal',
-    settingsVersion: 2,
+    settingsVersion: 3,
     galleryAutoCleanDays: 0,
     provider: 'novelai',
     naiApiKey: '',
@@ -215,11 +217,12 @@ function getSettings() {
     if (!s.artistPresets[s.activeArtistName]) {
         s.activeArtistName = Object.keys(s.artistPresets)[0];
     }
-    if ((Number(s.settingsVersion) || 1) < 2) {
+    if ((Number(s.settingsVersion) || 1) < 3) {
         s.autoGenerate = true;
         s.previewBeforeGen = false;
+        s.onlyOnImageTag = true;
         if (!s.insertMode) s.insertMode = 'smart_paragraph';
-        s.settingsVersion = 2;
+        s.settingsVersion = 3;
         try { ctx.saveSettingsDebounced?.(); } catch (_) {}
     }
     return s;
@@ -251,8 +254,50 @@ function buildPortraitSettings(baseSettings) {
     return out;
 }
 
+const INLINE_PROMPT_KEY = 'gal_illust_inline_tag';
+
+function buildInlineTagInstruction(settings) {
+    const ctx = getCtx();
+    const userName = (ctx?.name1 || '{{user}}').trim() || '{{user}}';
+    const mode = settings.directorMode || 'normal';
+    const isNai = (settings.provider || 'novelai') === 'novelai';
+    const modeLine = mode === 'solo_user'
+        ? `【主体规则】画面仅绘制 ${userName} 单人，聚焦其神态、动作与服饰细节，性别与外貌严格按当前人设。`
+        : (mode === 'focus_user'
+            ? `【主体规则】画面以 ${userName} 为第一主体与视觉中心（性别与外貌严格按当前人设），其他在场角色作为互动对象或陪衬。`
+            : '【主体规则】选取本轮剧情最具画面感的一个瞬时定格，合理安排在场关键角色。');
+
+    const fmtLine = isNai
+        ? '格式：<image>image###Scene Composition:人数,环境,时间光线,镜头(英文Danbooru标签);Character 1 Prompt:外貌,姿势,表情,交互标签|centers:c3;Character 1 UC:单人防串扰负面词;###</image>（单行紧凑输出，不要换行；多人可顺延 Character 2 Prompt / UC）。'
+        : '格式：<image>用简洁清晰的英文自然语言描述该瞬间的场景、人物外貌、穿搭、动作表情与光影镜头</image>（单行输出）。';
+
+    return `[GalIllust 插画输出规范]
+在每轮正文最适合配图的段落末尾插入恰好 1 个 <image>...</image> 标签（禁止输出多个），只描绘该瞬间的静态画面（不要堆叠连续动作）。
+${modeLine}
+${fmtLine}`;
+}
+
+function syncExtensionImagePrompt() {
+    try {
+        const ctx = getCtx();
+        if (typeof ctx?.setExtensionPrompt !== 'function') return;
+        const s = getSettings();
+        if (s.enabled && s.autoGenerate && s.onlyOnImageTag && s.autoInjectImagePrompt) {
+            const text = buildInlineTagInstruction(s);
+            const pos = ctx.extension_prompt_types?.IN_CHAT ?? 1;
+            const role = ctx.extension_prompt_roles?.SYSTEM ?? 0;
+            ctx.setExtensionPrompt(INLINE_PROMPT_KEY, text, pos, 1, false, role);
+        } else {
+            ctx.setExtensionPrompt(INLINE_PROMPT_KEY, '', 1, 0);
+        }
+    } catch (err) {
+        console.warn('[GalIllust] setExtensionPrompt skipped:', err?.message || err);
+    }
+}
+
 function saveSettings() {
     getCtx().saveSettingsDebounced();
+    syncExtensionImagePrompt();
 }
 
 function notify(msg, type = 'info') {
@@ -608,6 +653,57 @@ function findBestParagraphIndex(mesEl, { anchorQuote = '', sceneSummary = '', ma
     return Math.min(pNodes.length - 1, Math.max(0, Math.floor(pNodes.length * 0.6)));
 }
 
+function ensureInlineImageSlot(mesText, tagInfo) {
+    if (!mesText) return null;
+    const existingSlot = mesText.querySelector('.gal-inline-slot');
+    if (existingSlot) return existingSlot;
+
+    const rawSnippet = String(tagInfo?.inner || '').trim();
+    const shortKey = rawSnippet.slice(0, 28);
+
+    // 1. Hide/replace DOM elements that directly contain the raw <image> tag or image### block
+    if (shortKey.length >= 6) {
+        const candidates = Array.from(mesText.querySelectorAll('p, div, span, code, pre, blockquote')).filter(el => {
+            if (el.closest('.gal-illust-card, .gal-skeleton-card')) return false;
+            const txt = el.textContent || '';
+            return txt.includes(shortKey) || /<image>|image###/i.test(txt);
+        });
+        // Pick the deepest matching node
+        const deepest = candidates.reverse().find(el => !Array.from(el.children).some(ch => (ch.textContent || '').includes(shortKey)));
+        if (deepest) {
+            const slot = document.createElement('div');
+            slot.className = 'gal-inline-slot';
+            const fullText = deepest.textContent || '';
+            const stripped = fullText
+                .replace(/(?:<image>|&lt;image&gt;)[\s\S]*?(?:<\/image>|&lt;\/image&gt;)/gi, '')
+                .replace(/image###[\s\S]*?###/gi, '')
+                .replace(rawSnippet, '')
+                .trim();
+            if (!stripped) {
+                deepest.replaceWith(slot);
+            } else {
+                // Remove raw tag text from element while keeping surrounding story text
+                const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                deepest.innerHTML = deepest.innerHTML
+                    .replace(/(?:<image>|&lt;image&gt;)[\s\S]*?(?:<\/image>|&lt;\/image&gt;)/gi, '')
+                    .replace(/<img(?:\s[^>]*)?>\s*(?:image###[\s\S]*?###)?/gi, (m) => m.includes('src=') ? m : '')
+                    .replace(/image###[\s\S]*?###/gi, '')
+                    .replace(new RegExp(escRe(escapeHtml(rawSnippet)), 'g'), '')
+                    .replace(new RegExp(escRe(rawSnippet), 'g'), '');
+                deepest.insertAdjacentElement('afterend', slot);
+            }
+            return slot;
+        }
+    }
+
+    // 2. Fallback: remove any broken empty <img> created by HTML5 parsing of <image>
+    Array.from(mesText.querySelectorAll('img')).forEach(img => {
+        if (!img.getAttribute('src') && !img.closest('.gal-illust-card')) img.remove();
+    });
+
+    return null;
+}
+
 function renderIllustrationInMessage(mesId) {
     const ctx = getCtx();
     const msg = ctx.chat?.[mesId];
@@ -683,6 +779,7 @@ function renderIllustrationInMessage(mesId) {
         const chosen = pop.querySelector('#gi_move_pos_sel')?.value || 'bottom';
         bundle.insertPosition = chosen;
         bundle.insertAfterParagraph = chosen.startsWith('p:') ? Number(chosen.slice(2)) : -1;
+        bundle.manualPosition = true;
         msg.extra.gal_illust = bundle;
         await ctx.saveChat();
         renderIllustrationInMessage(mesId);
@@ -704,6 +801,17 @@ function renderIllustrationInMessage(mesId) {
 
     const mesText = mesEl.querySelector('.mes_text');
     if (!mesText) return;
+
+    // If message contains <image>...</image>, clean raw tag text and render in-place (unless user manually moved it)
+    const msgTags = extractImageTagsFromText(msg.mes || '');
+    if (msgTags.length > 0) {
+        const inlineSlot = ensureInlineImageSlot(mesText, msgTags[0]);
+        if (inlineSlot && !bundle.manualPosition) {
+            inlineSlot.innerHTML = '';
+            inlineSlot.appendChild(card);
+            return;
+        }
+    }
 
     // Targeted insertion: top / specific paragraph in story / bottom
     const posMode = bundle.insertPosition || (Number.isInteger(bundle.insertAfterParagraph) && bundle.insertAfterParagraph >= 0 ? `p:${bundle.insertAfterParagraph}` : (getSettings().insertMode === 'top' ? 'top' : 'bottom'));
@@ -759,6 +867,7 @@ export async function scanAndGenerateNewCharacters(mesId, { silent = false } = {
                 return generateCharacterSheet({ settings: portraitSettings, charName: nc.name, dnaTags: nc.dnaTags, templateKey: portraitTpl, signal });
             });
             const savedChar = await saveCharacter({
+                charCard: getCurrentCharCardName(),
                 name: nc.name,
                 aliases: nc.aliases || [],
                 dnaTags: nc.dnaTags || '',
@@ -846,26 +955,45 @@ export async function illustrateMessage(mesId, extraInstruction = '', options = 
             openai_compat: '通用自然语言生图模型（请输出清晰英文画面描述）',
         };
 
-        let scenePrompt = await synthesizeScenePrompt(
-            ctx,
-            { ...settings, presetEntries: getActiveEntries(settings) },
-            {
-                '上下文': contextText,
-                '正文': currentText,
-                '场景状态': galState.summaryText,
-                '主角信息': galState.protagonistText,
-                '在场角色': galState.presentCharactersText,
-                '角色人设': charDnaText,
-                '可用衣橱清单': formatWardrobeCatalog(allOutfits),
-                '导演模式': (DIRECTOR_MODE_RULES[directorMode] || DIRECTOR_MODE_RULES.normal).replace(/\{\{user\}\}/g, userName || '主角'),
-                '目标后端': providerLabelMap[settings.provider] || settings.provider,
-                '自定义画风': settings.positivePrefix,
-                '用户补充': [
-                    extraInstruction,
-                    directorMode !== 'normal' ? (DIRECTOR_MODE_RULES[directorMode] || '').replace(/\{\{user\}\}/g, userName || '主角') : '',
-                ].filter(Boolean).join('\n'),
-            },
-        );
+        const inlineTags = options.imageTag ? [options.imageTag] : extractImageTagsFromText(targetMsg.mes || '');
+        const activeTag = inlineTags[0] || null;
+        const parsedInline = activeTag ? parseInlineImageTag(activeTag.inner) : null;
+
+        let scenePrompt;
+        if (parsedInline?.directReady && parsedInline.scenePrompt) {
+            scenePrompt = {
+                ...parsedInline.scenePrompt,
+                anchor_quote: activeTag?.beforeAnchor || '',
+            };
+        } else {
+            const inlineExtra = parsedInline?.chineseDesc
+                ? `请严格以正文 <image> 标签中指定的画面描述为核心生成生图提示词：${parsedInline.chineseDesc}`
+                : '';
+            scenePrompt = await synthesizeScenePrompt(
+                ctx,
+                { ...settings, presetEntries: getActiveEntries(settings) },
+                {
+                    '上下文': contextText,
+                    '正文': currentText,
+                    '场景状态': galState.summaryText,
+                    '主角信息': galState.protagonistText,
+                    '在场角色': galState.presentCharactersText,
+                    '角色人设': charDnaText,
+                    '可用衣橱清单': formatWardrobeCatalog(allOutfits),
+                    '导演模式': (DIRECTOR_MODE_RULES[directorMode] || DIRECTOR_MODE_RULES.normal).replace(/\{\{user\}\}/g, userName || '主角'),
+                    '目标后端': providerLabelMap[settings.provider] || settings.provider,
+                    '自定义画风': settings.positivePrefix,
+                    '用户补充': [
+                        inlineExtra,
+                        extraInstruction,
+                        directorMode !== 'normal' ? (DIRECTOR_MODE_RULES[directorMode] || '').replace(/\{\{user\}\}/g, userName || '主角') : '',
+                    ].filter(Boolean).join('\n'),
+                },
+            );
+            if (activeTag?.beforeAnchor && !scenePrompt.anchor_quote) {
+                scenePrompt.anchor_quote = activeTag.beforeAnchor;
+            }
+        }
 
         for (const mc of matchedChars) {
             const tableChar = galState.presentCharacters.find(tc => tc.name && mc.name && (tc.name.includes(mc.name) || mc.name.includes(tc.name)));
@@ -1206,62 +1334,178 @@ function renderArtistSelector() {
 async function renderCharacterList() {
     const listEl = document.getElementById('gi_char_list');
     const stickerSel = document.getElementById('gi_sticker_char');
+    const folderFilterEl = document.getElementById('gi_char_folder_filter');
     const chars = await getAllCharacters();
+    const curCard = getCurrentCharCardName();
+
     if (stickerSel) {
         const prevVal = stickerSel.value;
-        stickerSel.innerHTML = chars.length ? '' : '<option value="">（请先保存角色人设）</option>';
+        stickerSel.innerHTML = '<option value="">-- 选择已保存的角色 --</option>';
         chars.forEach(c => {
             const opt = document.createElement('option');
             opt.value = c.id;
-            opt.textContent = `${c.name}${c.imageDataUrl ? ' (含人设图)' : ''}`;
+            const folderLabel = c.charCard && c.charCard !== '未分组' ? `[${c.charCard}] ` : '';
+            opt.textContent = `${folderLabel}${c.name}${c.imageDataUrl ? ' (含人设图)' : ''}`;
             stickerSel.appendChild(opt);
         });
         if (prevVal && chars.some(c => c.id === prevVal)) stickerSel.value = prevVal;
     }
+
+    // Populate character-card folder filter
+    const folderNames = Array.from(new Set(chars.map(c => (c.charCard || '未分组').trim() || '未分组')));
+    folderNames.sort((a, b) => {
+        if (a === curCard) return -1;
+        if (b === curCard) return 1;
+        if (a === '通用') return -1;
+        if (b === '通用') return 1;
+        return a.localeCompare(b, 'zh-CN');
+    });
+
+    let activeFolder = 'all';
+    if (folderFilterEl) {
+        const prevFolder = folderFilterEl.value || 'all';
+        folderFilterEl.innerHTML = `<option value="all">全部角色卡 (${chars.length})</option>` +
+            folderNames.map(fn => {
+                const cnt = chars.filter(c => ((c.charCard || '未分组').trim() || '未分组') === fn).length;
+                const tag = fn === curCard ? ' ★当前' : '';
+                return `<option value="${escapeHtml(fn)}">📁 ${escapeHtml(fn)}${tag} (${cnt})</option>`;
+            }).join('');
+        if (prevFolder === 'all' || folderNames.includes(prevFolder)) {
+            folderFilterEl.value = prevFolder;
+            activeFolder = prevFolder;
+        }
+    }
+
     if (!listEl) return;
     if (chars.length === 0) { listEl.innerHTML = '<div class="gal-hint">还没有保存任何角色人设图。</div>'; return; }
     listEl.innerHTML = '';
-    chars.forEach(c => {
-        const isPinned = pinnedCharIds.includes(c.id);
-        const card = document.createElement('div');
-        card.className = 'gal-char-card';
-        card.innerHTML = `
-            <img class="gal-char-thumb" src="${escapeHtml(sanitizeImageSrc(c.imageDataUrl))}" alt="${escapeHtml(c.name)}" />
-            <div class="gal-char-meta">
-                <div class="gal-char-title">${escapeHtml(c.name)} ${isPinned ? '📌' : ''} ${(Array.isArray(c.refImages) && c.refImages.length > 1) ? `<span style="opacity:0.75;font-size:0.85em;">(${c.refImages.length}张图)</span>` : ''}</div>
-                <div class="gal-char-sub">类型: ${escapeHtml(c.refType)} | 强度: ${c.strength}</div>
-                <div class="gal-char-sub">${escapeHtml(c.dnaTags || '无 DNA 标签')}</div>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:4px;">
-                <button type="button" class="menu_button gi-c-pin">${isPinned ? '取消固定' : '固定'}</button>
-                <button type="button" class="menu_button gi-c-edit">编辑</button>
-                <button type="button" class="menu_button gi-c-del">删除</button>
-            </div>
+
+    const visibleFolders = activeFolder === 'all' ? folderNames : folderNames.filter(fn => fn === activeFolder);
+    visibleFolders.forEach((folderName) => {
+        const groupChars = chars.filter(c => ((c.charCard || '未分组').trim() || '未分组') === folderName);
+        if (groupChars.length === 0) return;
+
+        const cardFolder = document.createElement('details');
+        cardFolder.className = 'gi-card-folder';
+        if (folderName === curCard || visibleFolders.length === 1 || activeFolder !== 'all') {
+            cardFolder.open = true;
+        }
+
+        const isCurrentBadge = folderName === curCard ? ' <span class="gi-folder-badge">当前角色卡</span>' : '';
+        cardFolder.innerHTML = `
+            <summary>
+                <span>📁 ${escapeHtml(folderName)}${isCurrentBadge}</span>
+                <span class="gi-folder-badge">${groupChars.length} 个人设文件夹</span>
+            </summary>
+            <div class="gi-card-folder-body"></div>
         `;
-        card.querySelector('.gi-c-pin').addEventListener('click', () => {
-            pinnedCharIds = isPinned ? pinnedCharIds.filter(id => id !== c.id) : [...pinnedCharIds, c.id];
-            renderCharacterList();
+        const bodyEl = cardFolder.querySelector('.gi-card-folder-body');
+
+        groupChars.forEach((c) => {
+            const isPinned = pinnedCharIds.includes(c.id);
+            const refs = Array.isArray(c.refImages) && c.refImages.length ? c.refImages : (c.imageDataUrl ? [c.imageDataUrl] : []);
+            const charFolder = document.createElement('details');
+            charFolder.className = 'gi-char-folder';
+            charFolder.innerHTML = `
+                <summary>
+                    <img class="gi-char-folder-avatar" src="${escapeHtml(sanitizeImageSrc(refs[0] || ''))}" alt="${escapeHtml(c.name)}" />
+                    <div class="gal-char-meta">
+                        <div class="gal-char-title">📂 ${escapeHtml(c.name)} ${isPinned ? '📌' : ''} ${c.outfitImageDataUrl ? '👗' : ''}</div>
+                        <div class="gal-char-sub">${refs.length} 张参考图 · ${escapeHtml(c.refType || 'character&style')} · 强度 ${c.strength}</div>
+                    </div>
+                </summary>
+                <div class="gi-char-folder-body">
+                    <div class="gal-char-sub" style="white-space:normal;">${escapeHtml(c.dnaTags || '无 DNA 标签')}</div>
+                    <div class="gi-ref-grid gi-folder-refs">
+                        ${refs.map((src, rIdx) => `
+                            <div class="gi-ref-item ${rIdx === 0 ? 'is-primary' : ''}" data-ridx="${rIdx}">
+                                <img src="${escapeHtml(sanitizeImageSrc(src))}" alt="${escapeHtml(c.name)}-${rIdx + 1}" />
+                                <button type="button" class="gi-ref-del" title="删除这张">✕</button>
+                                <button type="button" class="gi-ref-primary" title="${rIdx === 0 ? '主参考图' : '设为主图'}">${rIdx === 0 ? '★ 主图' : '设为主图'}</button>
+                            </div>
+                        `).join('')}
+                        ${c.outfitImageDataUrl ? `
+                            <div class="gi-ref-item" data-is-outfit="1">
+                                <img src="${escapeHtml(sanitizeImageSrc(c.outfitImageDataUrl))}" alt="默认服装" />
+                                <div class="gi-ref-primary" style="cursor:default;">👗 绑定服装</div>
+                            </div>
+                        ` : ''}
+                    </div>
+                    <div class="gi-folder-actions">
+                        <button type="button" class="menu_button gi-c-pin">${isPinned ? '取消固定' : '📌 固定'}</button>
+                        <button type="button" class="menu_button gi-c-edit">✏️ 编辑</button>
+                        ${folderName !== curCard ? `<button type="button" class="menu_button gi-c-move-cur" title="归入当前角色卡文件夹">📁 移至当前卡</button>` : ''}
+                        <button type="button" class="menu_button gi-c-del">🗑️ 删除人设</button>
+                    </div>
+                </div>
+            `;
+
+            // Bind per-image actions right inside the character's folder
+            charFolder.querySelectorAll('.gi-folder-refs .gi-ref-item').forEach((itemEl) => {
+                if (itemEl.dataset.isOutfit === '1') {
+                    itemEl.querySelector('img')?.addEventListener('click', () => {
+                        openSafeImageViewer([{ url: c.outfitImageDataUrl, caption: `${c.name} · 默认绑定服装` }], 0);
+                    });
+                    return;
+                }
+                const rIdx = Number(itemEl.dataset.ridx);
+                itemEl.querySelector('img')?.addEventListener('click', () => {
+                    openSafeImageViewer(refs.map((u, i) => ({ url: u, caption: `${c.name} · 人设图 #${i + 1}` })), rIdx);
+                });
+                itemEl.querySelector('.gi-ref-del')?.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const nextRefs = refs.filter((_, i) => i !== rIdx);
+                    await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '' });
+                    await renderCharacterList();
+                    notify(`已从「${c.name}」文件夹删除 1 张图`, 'info');
+                });
+                itemEl.querySelector('.gi-ref-primary')?.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    if (rIdx <= 0 || rIdx >= refs.length) return;
+                    const nextRefs = [...refs];
+                    const [picked] = nextRefs.splice(rIdx, 1);
+                    nextRefs.unshift(picked);
+                    await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '' });
+                    await renderCharacterList();
+                    notify(`已将「${c.name}」的第 ${rIdx + 1} 张图设为主参考图`, 'success');
+                });
+            });
+
+            charFolder.querySelector('.gi-c-pin').addEventListener('click', () => {
+                pinnedCharIds = isPinned ? pinnedCharIds.filter(id => id !== c.id) : [...pinnedCharIds, c.id];
+                renderCharacterList();
+            });
+            charFolder.querySelector('.gi-c-move-cur')?.addEventListener('click', async () => {
+                await saveCharacter({ ...c, charCard: curCard });
+                await renderCharacterList();
+                notify(`已将「${c.name}」移至「${curCard}」文件夹`, 'success');
+            });
+            charFolder.querySelector('.gi-c-edit').addEventListener('click', () => {
+                document.getElementById('gi_char_id').value = c.id;
+                document.getElementById('gi_char_card').value = c.charCard || curCard;
+                document.getElementById('gi_char_name').value = c.name;
+                document.getElementById('gi_char_aliases').value = (c.aliases || []).join(', ');
+                document.getElementById('gi_char_dna').value = c.dnaTags || '';
+                document.getElementById('gi_char_reftype').value = c.refType || 'character&style';
+                document.getElementById('gi_char_strength').value = c.strength;
+                document.getElementById('gi_char_fidelity').value = c.fidelity;
+                tempCharImages = [...refs];
+                tempOutfitImage = c.outfitImageDataUrl || '';
+                tempStickers = Array.isArray(c.stickers) ? [...c.stickers] : [];
+                renderTempCharPreview();
+                document.getElementById('gi_char_outfit_preview').innerHTML = tempOutfitImage ? `<img src="${escapeHtml(sanitizeImageSrc(tempOutfitImage))}" />` : '';
+                notify(`已载入「${c.name}」到上方编辑区`, 'info');
+            });
+            charFolder.querySelector('.gi-c-del').addEventListener('click', async () => {
+                await deleteCharacter(c.id);
+                pinnedCharIds = pinnedCharIds.filter(id => id !== c.id);
+                renderCharacterList();
+            });
+
+            bodyEl.appendChild(charFolder);
         });
-        card.querySelector('.gi-c-edit').addEventListener('click', () => {
-            document.getElementById('gi_char_id').value = c.id;
-            document.getElementById('gi_char_name').value = c.name;
-            document.getElementById('gi_char_aliases').value = (c.aliases || []).join(', ');
-            document.getElementById('gi_char_dna').value = c.dnaTags || '';
-            document.getElementById('gi_char_reftype').value = c.refType || 'character&style';
-            document.getElementById('gi_char_strength').value = c.strength;
-            document.getElementById('gi_char_fidelity').value = c.fidelity;
-            tempCharImages = Array.isArray(c.refImages) && c.refImages.length ? [...c.refImages] : (c.imageDataUrl ? [c.imageDataUrl] : []);
-            tempOutfitImage = c.outfitImageDataUrl || '';
-            tempStickers = Array.isArray(c.stickers) ? [...c.stickers] : [];
-            renderTempCharPreview();
-            document.getElementById('gi_char_outfit_preview').innerHTML = tempOutfitImage ? `<img src="${escapeHtml(sanitizeImageSrc(tempOutfitImage))}" />` : '';
-        });
-        card.querySelector('.gi-c-del').addEventListener('click', async () => {
-            await deleteCharacter(c.id);
-            pinnedCharIds = pinnedCharIds.filter(id => id !== c.id);
-            renderCharacterList();
-        });
-        listEl.appendChild(card);
+
+        listEl.appendChild(cardFolder);
     });
 }
 
@@ -1480,6 +1724,8 @@ function bindSettingsUI() {
     bindCheck('gi_enabled', 'enabled');
     bindCheck('gi_fab_enabled', 'fabEnabled');
     bindCheck('gi_auto_gen', 'autoGenerate');
+    bindCheck('gi_only_on_image_tag', 'onlyOnImageTag');
+    bindCheck('gi_auto_inject_tag_prompt', 'autoInjectImagePrompt');
     bindCheck('gi_auto_new_char', 'autoNewCharPortrait');
     bindVal('gi_portrait_provider', 'portraitProvider');
     bindVal('gi_portrait_tpl', 'portraitTemplate');
@@ -1810,11 +2056,17 @@ function bindSettingsUI() {
     document.getElementById('gi_char_save_btn')?.addEventListener('click', async () => {
         const name = document.getElementById('gi_char_name').value.trim();
         if (!name) { notify('请填写角色名', 'warning'); return; }
-        await saveCharacter({ id: document.getElementById('gi_char_id').value || undefined, name, aliases: document.getElementById('gi_char_aliases').value, dnaTags: document.getElementById('gi_char_dna').value, refType: document.getElementById('gi_char_reftype').value, strength: Number(document.getElementById('gi_char_strength').value), fidelity: Number(document.getElementById('gi_char_fidelity').value), refImages: [...tempCharImages], imageDataUrl: tempCharImages[0] || '', outfitImageDataUrl: tempOutfitImage, stickers: tempStickers });
+        const cardFolderVal = (document.getElementById('gi_char_card')?.value || '').trim() || getCurrentCharCardName();
+        await saveCharacter({ id: document.getElementById('gi_char_id').value || undefined, charCard: cardFolderVal, name, aliases: document.getElementById('gi_char_aliases').value, dnaTags: document.getElementById('gi_char_dna').value, refType: document.getElementById('gi_char_reftype').value, strength: Number(document.getElementById('gi_char_strength').value), fidelity: Number(document.getElementById('gi_char_fidelity').value), refImages: [...tempCharImages], imageDataUrl: tempCharImages[0] || '', outfitImageDataUrl: tempOutfitImage, stickers: tempStickers });
         await renderCharacterList();
         notify(`角色「${name}」已保存`, 'success');
     });
-    document.getElementById('gi_char_reset_btn')?.addEventListener('click', () => { ['gi_char_id', 'gi_char_name', 'gi_char_aliases', 'gi_char_dna', 'gi_char_file', 'gi_char_outfit_file'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); tempCharImages = []; tempOutfitImage = ''; renderTempCharPreview(); document.getElementById('gi_char_outfit_preview').innerHTML = ''; });
+    document.getElementById('gi_char_use_cur_card_btn')?.addEventListener('click', () => {
+        const el = document.getElementById('gi_char_card');
+        if (el) el.value = getCurrentCharCardName();
+    });
+    document.getElementById('gi_char_folder_filter')?.addEventListener('change', () => renderCharacterList());
+    document.getElementById('gi_char_reset_btn')?.addEventListener('click', () => { ['gi_char_id', 'gi_char_card', 'gi_char_name', 'gi_char_aliases', 'gi_char_dna', 'gi_char_file', 'gi_char_outfit_file'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); tempCharImages = []; tempOutfitImage = ''; renderTempCharPreview(); document.getElementById('gi_char_outfit_preview').innerHTML = ''; });
     document.getElementById('gi_char_export_btn')?.addEventListener('click', async () => downloadJsonFile(`galillust_chars_${Date.now()}.json`, { characters: await getAllCharacters() }));
     document.getElementById('gi_char_import_btn')?.addEventListener('click', () => document.getElementById('gi_char_import_file')?.click());
     document.getElementById('gi_char_import_file')?.addEventListener('change', async (e) => {
@@ -2228,7 +2480,9 @@ jQuery(async () => {
             const autoTriggeredKeys = new Set();
             eventSource.on(event_types.CHAT_CHANGED, () => {
                 autoTriggeredKeys.clear();
+                syncExtensionImagePrompt();
                 setTimeout(decorateAllMessages, 300);
+                renderCharacterList();
                 renderGalleryList();
             });
             // CHARACTER_MESSAGE_RENDERED fires on every historical message load/scroll/edit: ONLY restore UI & existing cards, NEVER auto-generate
@@ -2256,7 +2510,11 @@ jQuery(async () => {
                     if (autoTriggeredKeys.has(dedupKey)) return;
                     autoTriggeredKeys.add(dedupKey);
                     if (cur.autoNewCharPortrait) await scanAndGenerateNewCharacters(targetId, { silent: true });
-                    if (cur.autoGenerate) await illustrateMessage(targetId, '', { silent: true });
+                    if (cur.autoGenerate) {
+                        const foundTags = extractImageTagsFromText(msg.mes || '');
+                        if (cur.onlyOnImageTag && foundTags.length === 0) return;
+                        await illustrateMessage(targetId, '', { silent: true, imageTag: foundTags[0] || null });
+                    }
                 }, delayMs);
             };
             if (event_types.MESSAGE_RECEIVED) {
@@ -2267,6 +2525,7 @@ jQuery(async () => {
             if (event_types.MESSAGE_SWIPED) eventSource.on(event_types.MESSAGE_SWIPED, () => setTimeout(decorateAllMessages, 150));
         }
 
+        syncExtensionImagePrompt();
         registerWandMenu();
         registerSlashCommands();
         setTimeout(decorateAllMessages, 600);

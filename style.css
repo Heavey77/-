@@ -407,3 +407,17 @@
 .gal-illust-root .gi-ref-del { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%; background: rgba(20, 12, 8, 0.78); color: #fff; font-size: 11px; line-height: 18px; text-align: center; cursor: pointer; }
 .gal-illust-root .gi-ref-primary { width: 100%; padding: 2px 0; border: none; border-top: 1px solid rgba(255,255,255,0.12); background: rgba(28, 20, 14, 0.85); color: #f4e6cc; font-size: 10px; cursor: pointer; text-align: center; }
 .gal-illust-root .gi-ref-item.is-primary .gi-ref-primary { background: #8c6230; color: #fff8e8; font-weight: 700; }
+
+/* 2-Level Character Card -> Character Folder Manager */
+.gal-illust-root .gi-card-folder { border: 1px solid rgba(168, 128, 72, 0.35); border-radius: 8px; background: rgba(0, 0, 0, 0.12); overflow: hidden; }
+.gal-illust-root .gi-card-folder > summary { list-style: none; cursor: pointer; padding: 7px 10px; font-weight: 700; font-size: 0.88em; display: flex; justify-content: space-between; align-items: center; background: rgba(168, 128, 72, 0.16); user-select: none; }
+.gal-illust-root .gi-card-folder > summary::-webkit-details-marker { display: none; }
+.gal-illust-root .gi-card-folder-body { padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.gal-illust-root .gi-char-folder { border: 1px solid rgba(168, 128, 72, 0.28); border-radius: 7px; background: rgba(0, 0, 0, 0.16); overflow: hidden; }
+.gal-illust-root .gi-char-folder > summary { list-style: none; cursor: pointer; padding: 6px 8px; display: flex; align-items: center; gap: 8px; user-select: none; }
+.gal-illust-root .gi-char-folder > summary::-webkit-details-marker { display: none; }
+.gal-illust-root .gi-char-folder-avatar { width: 34px; height: 44px; object-fit: cover; border-radius: 5px; flex-shrink: 0; background: rgba(0,0,0,0.3); }
+.gal-illust-root .gi-char-folder-body { padding: 8px; border-top: 1px dashed rgba(168, 128, 72, 0.25); display: flex; flex-direction: column; gap: 6px; }
+.gal-illust-root .gi-folder-badge { font-size: 0.78em; font-weight: 500; opacity: 0.8; padding: 1px 6px; border-radius: 10px; background: rgba(168, 128, 72, 0.22); }
+.gal-illust-root .gi-folder-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.gal-illust-root .gi-folder-actions button { padding: 2px 7px; font-size: 0.78em; }
