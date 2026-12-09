@@ -408,18 +408,19 @@
 .gal-illust-root .gi-ref-primary { width: 100%; padding: 2px 0; border: none; border-top: 1px solid rgba(255,255,255,0.12); background: rgba(28, 20, 14, 0.85); color: #f4e6cc; font-size: 10px; cursor: pointer; text-align: center; }
 .gal-illust-root .gi-ref-item.is-primary .gi-ref-primary { background: #8c6230; color: #fff8e8; font-weight: 700; }
 
-/* 2-Level Folder Manager (Theme-harmonized, clean mobile card layout) */
+/* 2-Level Folder Manager (Uses plugin's own --gi-* theme tokens for high contrast across all 3 themes) */
 .gal-illust-root .gi-folder-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .gal-illust-root .gi-folder-toolbar-btns { display: flex; flex-wrap: wrap; gap: 4px; }
 .gal-illust-root .gi-folder-toolbar-btns button { padding: 3px 8px; font-size: 0.76em; border-radius: 6px; }
 
 .gal-illust-root .gi-card-folder {
-    border: 1px solid rgba(168, 128, 72, 0.34);
+    border: 1px solid var(--gi-border);
     border-radius: 10px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #f7f1e3) 72%, transparent);
+    background: var(--gi-card);
+    color: var(--gi-text);
     overflow: hidden;
-    margin-bottom: 8px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+    margin-bottom: 10px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 .gal-illust-root .gi-card-folder-header {
     display: flex;
@@ -427,8 +428,9 @@
     justify-content: space-between;
     gap: 6px;
     padding: 8px 10px;
-    background: rgba(168, 128, 72, 0.13);
-    border-bottom: 1px solid rgba(168, 128, 72, 0.18);
+    background: var(--gi-bg-2);
+    color: var(--gi-text);
+    border-bottom: 1px solid var(--gi-border);
     cursor: pointer;
     user-select: none;
 }
@@ -437,11 +439,13 @@
     align-items: center;
     gap: 6px;
     font-weight: 700;
-    font-size: 0.88em;
+    font-size: 0.9em;
+    color: var(--gi-text);
     min-width: 0;
     flex: 1;
 }
 .gal-illust-root .gi-card-folder-name {
+    color: var(--gi-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -453,58 +457,72 @@
     flex-shrink: 0;
 }
 .gal-illust-root .gi-card-folder-btns button {
-    padding: 2px 7px;
-    font-size: 0.74em;
-    border-radius: 5px;
+    padding: 3px 8px;
+    font-size: 0.75em;
+    border-radius: 6px;
 }
 .gal-illust-root .gi-card-folder-body {
-    padding: 6px 8px;
+    padding: 7px 8px;
     display: flex;
     flex-direction: column;
     gap: 6px;
+    background: var(--gi-bg-1);
 }
 .gal-illust-root .gi-card-folder.is-collapsed .gi-card-folder-body { display: none; }
-.gal-illust-root .gi-card-folder-chevron { font-size: 0.75em; opacity: 0.75; transition: transform 0.15s ease; }
+.gal-illust-root .gi-card-folder-chevron { font-size: 0.8em; color: var(--gi-gold); transition: transform 0.15s ease; }
 .gal-illust-root .gi-card-folder.is-collapsed .gi-card-folder-chevron { transform: rotate(-90deg); }
 
 .gal-illust-root .gi-char-folder {
-    border: 1px solid rgba(168, 128, 72, 0.24);
+    border: 1px solid var(--gi-border);
     border-radius: 8px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #fffdf8) 88%, transparent);
+    background: var(--gi-input-bg);
+    color: var(--gi-text);
     overflow: hidden;
 }
 .gal-illust-root .gi-char-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
+    gap: 9px;
+    padding: 7px 9px;
     cursor: pointer;
     user-select: none;
 }
+.gal-illust-root .gi-char-row .gal-char-title {
+    color: var(--gi-text);
+    font-weight: 700;
+    font-size: 0.92em;
+}
+.gal-illust-root .gi-char-row .gal-char-sub {
+    color: var(--gi-muted);
+    font-size: 0.78em;
+    opacity: 1;
+}
 .gal-illust-root .gi-char-folder-avatar {
-    width: 38px;
-    height: 48px;
+    width: 40px;
+    height: 50px;
     object-fit: cover;
     border-radius: 6px;
     flex-shrink: 0;
-    border: 1px solid rgba(168, 128, 72, 0.25);
-    background: rgba(168, 128, 72, 0.08);
+    border: 1px solid var(--gi-border);
+    background: var(--gi-bg-2);
 }
 .gal-illust-root .gi-char-row-actions {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
     flex-shrink: 0;
 }
 .gal-illust-root .gi-char-row-actions button {
-    padding: 3px 6px;
-    font-size: 0.78em;
-    border-radius: 5px;
-    min-width: 26px;
+    padding: 4px 7px;
+    font-size: 0.82em;
+    border-radius: 6px;
+    min-width: 28px;
 }
 .gal-illust-root .gi-char-folder-body {
-    padding: 8px;
-    border-top: 1px dashed rgba(168, 128, 72, 0.24);
+    padding: 8px 9px;
+    border-top: 1px dashed var(--gi-border);
+    background: var(--gi-card);
+    color: var(--gi-text);
     display: flex;
     flex-direction: column;
     gap: 7px;
@@ -513,19 +531,22 @@
 .gal-illust-root .gi-folder-badge {
     font-size: 0.74em;
     font-weight: 600;
-    padding: 1px 6px;
+    padding: 1px 7px;
     border-radius: 10px;
-    background: rgba(168, 128, 72, 0.18);
+    background: var(--gi-input-bg);
+    color: var(--gi-text);
+    border: 1px solid var(--gi-border);
     white-space: nowrap;
 }
 .gal-illust-root .gi-folder-badge.is-cur {
-    background: rgba(180, 122, 42, 0.28);
-    border: 1px solid rgba(180, 122, 42, 0.45);
+    background: var(--gi-btn-bg);
+    color: var(--gi-btn-text);
+    border-color: var(--gi-gold);
 }
 .gal-illust-root .gi-folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .gal-illust-root .gi-folder-actions button { padding: 3px 8px; font-size: 0.78em; }
-.gal-illust-root .gi-char-move-select { width: auto; max-width: 150px; font-size: 0.78em; padding: 2px 6px; }
-.gal-illust-root .gi-btn-danger { color: #c44536 !important; border-color: rgba(196, 69, 54, 0.42) !important; }
+.gal-illust-root .gi-char-move-select { width: auto; max-width: 155px; font-size: 0.8em; padding: 3px 6px; }
+.gal-illust-root .gi-btn-danger { color: #c44536 !important; border-color: rgba(196, 69, 54, 0.5) !important; }
 
 /* 20 Universal Sticker Expression Chips */
 .gal-illust-root .gi-sticker-preset-grid {
@@ -538,18 +559,19 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    padding: 3px 8px;
+    padding: 4px 9px;
     border-radius: 14px;
-    font-size: 0.78em;
-    border: 1px solid rgba(168, 128, 72, 0.34);
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #fffdf8) 78%, transparent);
+    font-size: 0.8em;
+    border: 1px solid var(--gi-border);
+    background: var(--gi-input-bg);
+    color: var(--gi-text);
     cursor: pointer;
     user-select: none;
     transition: all 0.12s ease;
 }
 .gal-illust-root .gi-sticker-chip.is-selected {
-    background: rgba(180, 122, 42, 0.28);
-    border-color: #b47a2a;
+    background: var(--gi-btn-bg);
+    color: var(--gi-btn-text);
+    border-color: var(--gi-gold-bright);
     font-weight: 700;
-    box-shadow: 0 0 0 1px rgba(180, 122, 42, 0.35);
 }
