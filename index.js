@@ -1463,7 +1463,7 @@ async function renderGalleryList() {
         card.className = 'gal-gallery-item';
         card.innerHTML = `
             <div class="gal-gallery-thumb-wrap">
-                <img src="${escapeHtml(sanitizeImageSrc(item.imageDataUrl))}" alt="${escapeHtml(item.title)}" />
+                <img loading="lazy" decoding="async" src="${escapeHtml(sanitizeImageSrc(item.imageDataUrl))}" alt="${escapeHtml(item.title)}" />
                 <input type="checkbox" class="gal-gallery-check" ${selectedGalleryIds.has(item.id) ? 'checked' : ''} />
                 <span class="gal-gallery-badge">${typeLabel[item.type] || item.type}</span>
             </div>
@@ -1535,6 +1535,45 @@ function renderArtistSelector() {
         });
         portraitSel.value = Array.from(portraitSel.options).some(o => o.value === savedChoice) ? savedChoice : '__none__';
     }
+}
+
+const microThumbCache = new Map();
+function applyMicroThumb(imgEl, fullSrc, maxSide = 96) {
+    if (!imgEl || !fullSrc) return;
+    const clean = sanitizeImageSrc(fullSrc);
+    if (!clean) return;
+    if (!clean.startsWith('data:image/') || clean.length < 40000) {
+        imgEl.src = clean;
+        return;
+    }
+    const cacheKey = `${clean.length}_${clean.slice(0, 64)}_${clean.slice(-32)}`;
+    if (microThumbCache.has(cacheKey)) {
+        imgEl.src = microThumbCache.get(cacheKey);
+        return;
+    }
+    const probe = new Image();
+    probe.onload = () => {
+        try {
+            const scale = Math.min(1, maxSide / Math.max(probe.width || 1, probe.height || 1));
+            const w = Math.max(24, Math.round(probe.width * scale));
+            const h = Math.max(24, Math.round(probe.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(probe, 0, 0, w, h);
+            const thumb = canvas.toDataURL('image/jpeg', 0.8);
+            if (microThumbCache.size > 120) microThumbCache.clear();
+            microThumbCache.set(cacheKey, thumb);
+            imgEl.src = thumb;
+        } catch (_) {
+            imgEl.src = clean;
+        }
+    };
+    probe.onerror = () => { imgEl.src = clean; };
+    probe.src = clean;
 }
 
 let didAutoDedupeChars = false;
@@ -1715,7 +1754,7 @@ async function renderCharacterList() {
 
             charFolder.innerHTML = `
                 <div class="gi-char-row">
-                    <img class="gi-char-folder-avatar" src="${escapeHtml(sanitizeImageSrc(refs[0] || ''))}" alt="${escapeHtml(c.name)}" />
+                    <img class="gi-char-folder-avatar" loading="lazy" decoding="async" alt="${escapeHtml(c.name)}" />
                     <div class="gal-char-meta">
                         <div class="gal-char-title">${escapeHtml(c.name)} ${isPinned ? '📌' : ''} ${c.outfitImageDataUrl ? '👗' : ''}</div>
                         <div class="gal-char-sub">${refs.length} 张参考图 · ${escapeHtml(c.refType || 'character&style')} · 强度 ${c.strength}</div>
@@ -1725,19 +1764,28 @@ async function renderCharacterList() {
                         <button type="button" class="menu_button gi-btn-danger gi-c-del" title="删除人设">🗑️</button>
                     </div>
                 </div>
-                <div class="gi-char-folder-body">
-                    <div class="gal-char-sub" style="white-space:normal;">${escapeHtml(c.dnaTags || '无 DNA 标签')}</div>
+                <div class="gi-char-folder-body"></div>
+            `;
+            applyMicroThumb(charFolder.querySelector('.gi-char-folder-avatar'), refs[0] || '', 96);
+
+            let bodyHydrated = false;
+            const hydrateCharBody = () => {
+                if (bodyHydrated) return;
+                bodyHydrated = true;
+                const charBodyEl = charFolder.querySelector('.gi-char-folder-body');
+                charBodyEl.innerHTML = `
+                    <div class="gal-char-sub" style="white-space:normal;">${escapeHtml(c.dnaTags || '无外貌 DNA 标签')}${c.outfitDnaTags ? `<br/>👗 ${escapeHtml(c.outfitDnaTags)}` : ''}</div>
                     <div class="gi-ref-grid gi-folder-refs">
                         ${refs.map((src, rIdx) => `
                             <div class="gi-ref-item ${rIdx === 0 ? 'is-primary' : ''}" data-ridx="${rIdx}">
-                                <img src="${escapeHtml(sanitizeImageSrc(src))}" alt="${escapeHtml(c.name)}-${rIdx + 1}" />
+                                <img loading="lazy" decoding="async" alt="${escapeHtml(c.name)}-${rIdx + 1}" />
                                 <button type="button" class="gi-ref-del" title="删除这张">✕</button>
                                 <button type="button" class="gi-ref-primary" title="${rIdx === 0 ? '主参考图' : '设为主图'}">${rIdx === 0 ? '★ 主图' : '设为主图'}</button>
                             </div>
                         `).join('')}
                         ${c.outfitImageDataUrl ? `
                             <div class="gi-ref-item" data-is-outfit="1">
-                                <img src="${escapeHtml(sanitizeImageSrc(c.outfitImageDataUrl))}" alt="默认服装" />
+                                <img loading="lazy" decoding="async" alt="默认服装" />
                                 <div class="gi-ref-primary" style="cursor:default;">👗 绑定服装</div>
                             </div>
                         ` : ''}
@@ -1750,72 +1798,74 @@ async function renderCharacterList() {
                         </select>
                         ${(curCard !== '未分组' && folderName !== curCard) ? `<button type="button" class="menu_button gi-c-move-cur">📌 归入当前卡</button>` : ''}
                     </div>
-                </div>
-            `;
+                `;
+                charBodyEl.querySelectorAll('.gi-folder-refs .gi-ref-item').forEach((itemEl) => {
+                    if (itemEl.dataset.isOutfit === '1') {
+                        const oImg = itemEl.querySelector('img');
+                        applyMicroThumb(oImg, c.outfitImageDataUrl, 180);
+                        oImg?.addEventListener('click', () => {
+                            openSafeImageViewer([{ url: c.outfitImageDataUrl, caption: `${c.name} · 默认绑定服装` }], 0);
+                        });
+                        return;
+                    }
+                    const rIdx = Number(itemEl.dataset.ridx);
+                    const rImg = itemEl.querySelector('img');
+                    applyMicroThumb(rImg, refs[rIdx], 180);
+                    rImg?.addEventListener('click', () => {
+                        openSafeImageViewer(refs.map((u, i) => ({ url: u, caption: `${c.name} · 人设图 #${i + 1}` })), rIdx);
+                    });
+                    itemEl.querySelector('.gi-ref-del')?.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        const nextRefs = refs.filter((_, i) => i !== rIdx);
+                        await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '', _replaceRefs: true, _explicitFolder: true });
+                        await renderCharacterList();
+                        notify(`已从「${c.name}」删除 1 张参考图`, 'info');
+                    });
+                    itemEl.querySelector('.gi-ref-primary')?.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        if (rIdx <= 0 || rIdx >= refs.length) return;
+                        const nextRefs = [...refs];
+                        const [picked] = nextRefs.splice(rIdx, 1);
+                        nextRefs.unshift(picked);
+                        await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '', _replaceRefs: true, _explicitFolder: true });
+                        await renderCharacterList();
+                        notify(`已将「${c.name}」的第 ${rIdx + 1} 张图设为主参考图`, 'success');
+                    });
+                });
+                charBodyEl.querySelector('.gi-c-pin').addEventListener('click', () => {
+                    pinnedCharIds = isPinned ? pinnedCharIds.filter(id => id !== c.id) : [...pinnedCharIds, c.id];
+                    renderCharacterList();
+                });
+                charBodyEl.querySelector('.gi-char-move-select').addEventListener('change', async (e) => {
+                    let targetFolder = e.target.value;
+                    if (targetFolder === '__new__') {
+                        const created = await promptTextInput('请输入新分组名称：', curCard !== '未分组' ? curCard : '');
+                        if (!created || !created.trim()) {
+                            e.target.value = folderName;
+                            return;
+                        }
+                        targetFolder = created.trim();
+                        const s = getSettings();
+                        if (!Array.isArray(s.charFolders)) s.charFolders = [];
+                        if (!s.charFolders.includes(targetFolder)) { s.charFolders.push(targetFolder); saveSettings(); }
+                    }
+                    if (targetFolder === folderName) return;
+                    await saveCharacter({ ...c, charCard: targetFolder, _replaceRefs: true, _explicitFolder: true });
+                    await renderCharacterList();
+                    notify(`已将「${c.name}」移至「${targetFolder}」`, 'success');
+                });
+                charBodyEl.querySelector('.gi-c-move-cur')?.addEventListener('click', async () => {
+                    await saveCharacter({ ...c, charCard: curCard, _replaceRefs: true, _explicitFolder: true });
+                    await renderCharacterList();
+                    notify(`已将「${c.name}」归入当前角色卡「${curCard}」`, 'success');
+                });
+            };
 
             charFolder.querySelector('.gi-char-row').addEventListener('click', (e) => {
                 if (e.target.closest('button')) return;
+                const willExpand = charFolder.classList.contains('is-collapsed');
+                if (willExpand) hydrateCharBody();
                 charFolder.classList.toggle('is-collapsed');
-            });
-
-            charFolder.querySelectorAll('.gi-folder-refs .gi-ref-item').forEach((itemEl) => {
-                if (itemEl.dataset.isOutfit === '1') {
-                    itemEl.querySelector('img')?.addEventListener('click', () => {
-                        openSafeImageViewer([{ url: c.outfitImageDataUrl, caption: `${c.name} · 默认绑定服装` }], 0);
-                    });
-                    return;
-                }
-                const rIdx = Number(itemEl.dataset.ridx);
-                itemEl.querySelector('img')?.addEventListener('click', () => {
-                    openSafeImageViewer(refs.map((u, i) => ({ url: u, caption: `${c.name} · 人设图 #${i + 1}` })), rIdx);
-                });
-                itemEl.querySelector('.gi-ref-del')?.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    const nextRefs = refs.filter((_, i) => i !== rIdx);
-                    await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '', _replaceRefs: true, _explicitFolder: true });
-                    await renderCharacterList();
-                    notify(`已从「${c.name}」删除 1 张参考图`, 'info');
-                });
-                itemEl.querySelector('.gi-ref-primary')?.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    if (rIdx <= 0 || rIdx >= refs.length) return;
-                    const nextRefs = [...refs];
-                    const [picked] = nextRefs.splice(rIdx, 1);
-                    nextRefs.unshift(picked);
-                    await saveCharacter({ ...c, refImages: nextRefs, imageDataUrl: nextRefs[0] || '', _replaceRefs: true, _explicitFolder: true });
-                    await renderCharacterList();
-                    notify(`已将「${c.name}」的第 ${rIdx + 1} 张图设为主参考图`, 'success');
-                });
-            });
-
-            charFolder.querySelector('.gi-c-pin').addEventListener('click', () => {
-                pinnedCharIds = isPinned ? pinnedCharIds.filter(id => id !== c.id) : [...pinnedCharIds, c.id];
-                renderCharacterList();
-            });
-
-            charFolder.querySelector('.gi-char-move-select').addEventListener('change', async (e) => {
-                let targetFolder = e.target.value;
-                if (targetFolder === '__new__') {
-                    const created = await promptTextInput('请输入新分组名称：', curCard !== '未分组' ? curCard : '');
-                    if (!created || !created.trim()) {
-                        e.target.value = folderName;
-                        return;
-                    }
-                    targetFolder = created.trim();
-                    const s = getSettings();
-                    if (!Array.isArray(s.charFolders)) s.charFolders = [];
-                    if (!s.charFolders.includes(targetFolder)) { s.charFolders.push(targetFolder); saveSettings(); }
-                }
-                if (targetFolder === folderName) return;
-                await saveCharacter({ ...c, charCard: targetFolder, _replaceRefs: true, _explicitFolder: true });
-                await renderCharacterList();
-                notify(`已将「${c.name}」移至「${targetFolder}」`, 'success');
-            });
-
-            charFolder.querySelector('.gi-c-move-cur')?.addEventListener('click', async () => {
-                await saveCharacter({ ...c, charCard: curCard, _replaceRefs: true, _explicitFolder: true });
-                await renderCharacterList();
-                notify(`已将「${c.name}」归入当前角色卡「${curCard}」`, 'success');
             });
 
             charFolder.querySelector('.gi-c-edit').addEventListener('click', (e) => {
@@ -1866,7 +1916,7 @@ async function renderWardrobeList() {
         const card = document.createElement('div');
         card.className = 'gal-char-card';
         card.innerHTML = `
-            <img class="gal-char-thumb" src="${escapeHtml(sanitizeImageSrc(o.imageDataUrl))}" alt="${escapeHtml(o.name)}" />
+            <img class="gal-char-thumb" loading="lazy" decoding="async" src="${escapeHtml(sanitizeImageSrc(o.imageDataUrl))}" alt="${escapeHtml(o.name)}" />
             <div class="gal-char-meta">
                 <div class="gal-char-title">👗 ${escapeHtml(o.name)} ${o.isDefault ? '⭐默认' : ''} ${isLocked ? '🔒' : ''}</div>
                 <div class="gal-char-sub">归属: ${escapeHtml(o.boundCharName || '通用')} | 触发词: ${escapeHtml((o.keywords || []).join(', ') || '无')}</div>
