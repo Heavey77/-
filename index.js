@@ -42,7 +42,7 @@ import {
     detectNewCharactersFromStory,
 } from './lib/promptEngine.js';
 import { expandPromptMacros, parseNaiColumns, extractImageTagsFromText, parseInlineImageTag } from './lib/promptSyntax.js?v=20261209-inline-image-fix';
-import { generateImageByProvider, testProviderConnection, fetchModelsForProvider, parseOutfitImageToTags } from './lib/providers.js';
+import { generateImageByProvider, testProviderConnection, fetchModelsForProvider, parseOutfitImageToTags, parseAppearanceImageToTags } from './lib/providers.js';
 import { persistImageToSillyTavern } from './lib/imageStorage.js';
 import {
     COMMON_STICKER_EXPRESSIONS,
@@ -1538,8 +1538,10 @@ function renderArtistSelector() {
 }
 
 const microThumbCache = new Map();
+const EMPTY_AVATAR_SVG = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50"><rect width="40" height="50" fill="%23d8ccb8" fill-opacity="0.25"/><circle cx="20" cy="18" r="7" fill="%23a97c3a" fill-opacity="0.45"/><path d="M8 42c2-8 22-8 24 0" fill="%23a97c3a" fill-opacity="0.35"/></svg>';
 function applyMicroThumb(imgEl, fullSrc, maxSide = 96) {
-    if (!imgEl || !fullSrc) return;
+    if (!imgEl) return;
+    if (!fullSrc) { imgEl.src = EMPTY_AVATAR_SVG; return; }
     const clean = sanitizeImageSrc(fullSrc);
     if (!clean) return;
     if (!clean.startsWith('data:image/') || clean.length < 40000) {
@@ -2315,7 +2317,7 @@ function bindSettingsUI() {
             } else if (parsed?.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)) {
                 const imp = safeCopyPlainObject(parsed.settings);
                 const allowedKeys = new Set(Object.keys(DEFAULT_SETTINGS));
-                const secretKeys = new Set(['naiApiKey', 'geminiApiKey', 'fluxApiKey', 'openaiImgApiKey', 'customLlmKey']);
+                const secretKeys = new Set(['naiApiKey', 'geminiApiKey', 'fluxApiKey', 'openaiImgApiKey', 'customLlmKey', 'outfitAiApiKey']);
                 for (const [k, v] of Object.entries(imp)) {
                     if (!allowedKeys.has(k) || DANGEROUS_KEYS.has(k)) continue;
                     if (secretKeys.has(k) && !v && s[k]) continue;
@@ -2593,6 +2595,29 @@ function bindSettingsUI() {
         renderStickerPresetChips();
     });
     document.getElementById('gi_char_reset_btn')?.addEventListener('click', () => { ['gi_char_id', 'gi_char_card', 'gi_char_name', 'gi_char_aliases', 'gi_char_dna', 'gi_char_outfit_dna', 'gi_char_file', 'gi_char_outfit_file'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); tempCharImages = []; tempOutfitImage = ''; renderTempCharPreview(); document.getElementById('gi_char_outfit_preview').innerHTML = ''; });
+
+    // AI Vision parse character reference image -> NovelAI appearance DNA tags
+    document.getElementById('gi_parse_char_dna_btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        const imgSrc = tempCharImages[0] || '';
+        if (!imgSrc) { notify('请先在下方「人设参考图」上传或生成一张角色图片再解析', 'warning'); return; }
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ 解析中...';
+        notify('⏳ 正在用 AI 识图解析外貌特征并生成 NovelAI 英文标签...', 'info');
+        try {
+            const tags = await parseAppearanceImageToTags({ settings: getSettings(), imageDataUrl: imgSrc });
+            const el = document.getElementById('gi_char_dna');
+            if (el) el.value = tags;
+            notify('✅ 已解析外貌图并一键填入 NovelAI 英文外貌 DNA！', 'success');
+        } catch (err) {
+            notify(err.message || 'AI 解析外貌图失败', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+    });
 
     // AI Vision parse outfit image -> outfit DNA tags (Character Editor)
     document.getElementById('gi_parse_char_outfit_btn')?.addEventListener('click', async (e) => {
