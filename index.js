@@ -208,6 +208,11 @@ const DEFAULT_SETTINGS = {
     customLlmUrl: '',
     customLlmKey: '',
     customLlmModel: 'gpt-4o-mini',
+    outfitAiProvider: 'openai_compat',
+    outfitAiBaseUrl: '',
+    outfitAiApiKey: '',
+    outfitAiModel: '',
+    outfitAiSavedModels: [],
     activePresetName: '默认插画导演',
     presetGroups: {
         '默认插画导演': {
@@ -2110,6 +2115,10 @@ function bindSettingsUI() {
     bindVal('gi_custom_llm_url', 'customLlmUrl');
     bindVal('gi_custom_llm_key', 'customLlmKey');
     bindVal('gi_custom_llm_model', 'customLlmModel');
+    bindVal('gi_outfit_ai_provider', 'outfitAiProvider');
+    bindVal('gi_outfit_ai_url', 'outfitAiBaseUrl');
+    bindVal('gi_outfit_ai_key', 'outfitAiApiKey');
+    bindVal('gi_outfit_ai_model', 'outfitAiModel');
 
     document.getElementById('gi_max_concurrency')?.addEventListener('change', (e) => taskQueue.setConcurrency(e.target.value));
     document.getElementById('gi_queue_cancel_btn')?.addEventListener('click', () => { taskQueue.cancelAll(); notify('已取消全部排队任务', 'info'); });
@@ -2787,6 +2796,74 @@ function bindSettingsUI() {
         type: 'openai',
         getBaseUrl: () => document.getElementById('gi_custom_llm_url')?.value || '',
         getApiKey: () => document.getElementById('gi_custom_llm_key')?.value || '',
+    });
+
+    // Dedicated Outfit Vision AI: visibility toggle + persistent fetched model list + fetch & save buttons
+    const syncOutfitAiFieldsVisibility = () => {
+        const prov = document.getElementById('gi_outfit_ai_provider')?.value || s.outfitAiProvider || 'openai_compat';
+        const box = document.getElementById('gi_outfit_ai_fields');
+        if (box) box.style.display = prov === 'auto' ? 'none' : 'block';
+    };
+    syncOutfitAiFieldsVisibility();
+    document.getElementById('gi_outfit_ai_provider')?.addEventListener('change', syncOutfitAiFieldsVisibility);
+
+    const renderOutfitAiSavedModels = (models = []) => {
+        const sel = document.getElementById('gi_outfit_ai_model_select');
+        const inp = document.getElementById('gi_outfit_ai_model');
+        if (!sel || !Array.isArray(models) || models.length === 0) return;
+        const curModel = (inp?.value || s.outfitAiModel || '').trim();
+        sel.innerHTML = '<option value="">-- 选择已拉取的识图模型 --</option>' +
+            models.map(m => `<option value="${escapeHtml(m)}"${m === curModel ? ' selected' : ''}>${escapeHtml(m)}</option>`).join('');
+        sel.style.display = 'block';
+    };
+    if (Array.isArray(s.outfitAiSavedModels) && s.outfitAiSavedModels.length > 0) {
+        renderOutfitAiSavedModels(s.outfitAiSavedModels);
+    }
+    document.getElementById('gi_outfit_ai_model_select')?.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (!val) return;
+        const inp = document.getElementById('gi_outfit_ai_model');
+        if (inp) {
+            inp.value = val;
+            inp.dispatchEvent(new Event('change'));
+        }
+        s.outfitAiModel = val;
+        saveSettings();
+        notify(`已选择并保存识图模型：${val}`, 'success');
+    });
+    document.getElementById('gi_outfit_ai_fetch_models_btn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('gi_outfit_ai_fetch_models_btn');
+        if (!btn || btn.disabled) return;
+        const prov = document.getElementById('gi_outfit_ai_provider')?.value || 'openai_compat';
+        const baseUrl = document.getElementById('gi_outfit_ai_url')?.value || '';
+        const apiKey = document.getElementById('gi_outfit_ai_key')?.value || '';
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳...';
+        try {
+            const models = await fetchModelsForProvider({
+                type: prov === 'gemini' ? 'gemini' : 'openai',
+                baseUrl,
+                apiKey,
+            });
+            s.outfitAiSavedModels = models;
+            saveSettings();
+            renderOutfitAiSavedModels(models);
+            notify(`成功拉取并保存 ${models.length} 个识图模型`, 'success');
+        } catch (err) {
+            notify(err.message || '拉取服装解析模型失败', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+    });
+    document.getElementById('gi_outfit_ai_save_btn')?.addEventListener('click', () => {
+        s.outfitAiProvider = document.getElementById('gi_outfit_ai_provider')?.value || 'openai_compat';
+        s.outfitAiBaseUrl = (document.getElementById('gi_outfit_ai_url')?.value || '').trim();
+        s.outfitAiApiKey = (document.getElementById('gi_outfit_ai_key')?.value || '').trim();
+        s.outfitAiModel = (document.getElementById('gi_outfit_ai_model')?.value || '').trim();
+        saveSettings();
+        notify(`✅ 已保存服装解析 AI 配置${s.outfitAiModel ? `（模型：${s.outfitAiModel}）` : ''}`, 'success');
     });
     document.getElementById('gi_portrait_fetch_models_btn')?.addEventListener('click', async () => {
         const btn = document.getElementById('gi_portrait_fetch_models_btn');

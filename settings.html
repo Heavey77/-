@@ -482,6 +482,41 @@
                     </div>
                 </div>
 
+                <div class="gal-studio-box" style="margin-top:8px;">
+                    <div class="gal-studio-title">👗 服装解析专用 AI 接口（独立识图模型，解析衣服图提取服装 DNA）</div>
+                    <div class="gal-field">
+                        <label for="gi_outfit_ai_provider">识图接口类型</label>
+                        <select id="gi_outfit_ai_provider" class="text_pole">
+                            <option value="openai_compat">OpenAI 兼容识图 API（推荐，支持中转站/GPT-4o/Qwen-VL/Gemini转发）</option>
+                            <option value="gemini">Google Gemini 原生识图 API</option>
+                            <option value="auto">自动复用现有 Gemini / 独立 LLM 接口</option>
+                        </select>
+                    </div>
+                    <div id="gi_outfit_ai_fields">
+                        <div class="gal-field">
+                            <label for="gi_outfit_ai_url">服装解析 AI Base URL</label>
+                            <input type="text" id="gi_outfit_ai_url" class="text_pole" placeholder="https://api.openai.com/v1 或中转站地址" />
+                        </div>
+                        <div class="gal-grid-2">
+                            <div class="gal-field">
+                                <label for="gi_outfit_ai_key">服装解析 AI Key</label>
+                                <input type="password" id="gi_outfit_ai_key" class="text_pole" placeholder="sk-... 或 AIza..." />
+                            </div>
+                            <div class="gal-field">
+                                <label for="gi_outfit_ai_model">识图模型（可拉取保存）</label>
+                                <div style="display:flex;gap:4px;">
+                                    <input type="text" id="gi_outfit_ai_model" class="text_pole" style="flex:1;min-width:0;" placeholder="gpt-4o-mini / gemini-2.5-flash" />
+                                    <button type="button" id="gi_outfit_ai_fetch_models_btn" class="menu_button" title="从接口拉取可用模型列表">🔄 拉取</button>
+                                </div>
+                                <select id="gi_outfit_ai_model_select" class="text_pole" style="display:none;margin-top:4px;"></select>
+                            </div>
+                        </div>
+                        <div class="gal-actions" style="margin-bottom:2px;">
+                            <button type="button" id="gi_outfit_ai_save_btn" class="menu_button">💾 保存服装解析 AI 配置</button>
+                        </div>
+                    </div>
+                </div>
+
                 <hr />
                 <div class="gal-field">
                     <label for="gi_preset_select">当前提示词预设组（兼容智绘姬 contexts.json）</label>
